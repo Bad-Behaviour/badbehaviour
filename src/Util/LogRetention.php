@@ -527,43 +527,31 @@ final class LogRetention
 		int $cutoff,
 		int $max_rows,
 		string $limit_by
-	): ?string {
-		// Table name sanitization: strip everything except alphanumerics +
-		// underscore. Adapters inject their own prefixes but we never trust
-		// the raw config value in SQL.
-		$safe_table = preg_replace('/[^a-zA-Z0-9_]/', '', $log_table);
-		if ($safe_table === '' || $safe_table === null) {
-			$safe_table = 'bad_behaviour';
-		}
+		): ?string {
+			$safe_table = preg_replace('/[^a-zA-Z0-9_]/', '', $log_table);
+			if ($safe_table === '' || $safe_table === null) {
+				$safe_table = 'bad_behaviour';
+			}
 
-		$cutoff_int = (int)$cutoff;
-		if ($limit_by === 'rows') {
-			// Row-count cap: keep newest N rows; delete the rest.
-			// Most portable form: DELETE WHERE rowid NOT IN (SELECT rowid FROM ... ORDER BY date DESC LIMIT N).
-			// But that requires a SELECT subquery which differs per-DB.
-			// The simplest portable form is: DELETE LIMIT chunk_size ORDER BY date ASC.
-			// MySQL ignores LIMIT without ORDER BY in multi-table DELETEs but accepts it for single-table;
-			// SQLite accepts it; PostgreSQL requires a subquery.
-			//
-			// We use the SQLite/MySQL form here. Operators on PostgreSQL should
-			// either override probe_log_table() to use a different strategy
-			// OR rely on age-based deletion only (set max_rows=0).
-			return sprintf(
-				'DELETE FROM `%s` ORDER BY `date` ASC LIMIT %d',
+			$mode = $limit_by === 'rows' ? 'rows' : 'age';
+			$cutoff = (int)$cutoff;
+			$max_rows = (int)$max_rows;
+
+			// Delegate entirely to the adapter. It owns the schema.
+			if (!method_exists($this->adapter, 'build_log_retention_delete_sql')) {
+				throw new \LogicException(
+					'Adapter ' . $this->adapter::class . ' must implement '
+					. 'AdapterInterface::build_log_retention_delete_sql()'
+					);
+			}
+
+			return $this->adapter->build_log_retention_delete_sql(
 				$safe_table,
-				$this->chunk_size
-			);
-		}
-
-		// Age-based: DELETE WHERE date < cutoff.
-		// The cutoff is a unix timestamp integer — works whether `date` is
-		// DATETIME (lexicographic compare of ISO strings still gives correct
-		// ordering), INT (direct compare), or TEXT (strtotime parses).
-		return sprintf(
-			'DELETE FROM `%s` WHERE `date` < %d',
-			$safe_table,
-			$cutoff_int
-		);
+				$cutoff,
+				$mode,
+				$this->chunk_size,
+				$max_rows
+				);
 	}
 
 	/**

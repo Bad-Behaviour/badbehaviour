@@ -400,4 +400,16 @@ SQL;
 	{
 		return null;
 	}
+
+	public function build_log_retention_delete_sql(
+		string $log_table,
+		int $cutoff,
+		string $mode,
+		int $chunk_size,
+		int $max_rows
+		): ?string {
+			// GenericAdapter has no DB — there's no table to delete from.
+			// Returning null tells LogRetention "nothing to do this chunk."
+			return null;
+	}
 }

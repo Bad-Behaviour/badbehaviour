@@ -50,4 +50,29 @@ interface AdapterInterface
 	 * silent stalls where cleanup appears to succeed but nothing happens.
 	 */
 	public function last_query_affected_rows(): ?int;
+
+	/**
+	 * Build a schema-correct DELETE statement for the log retention cleanup.
+	 *
+	 * The adapter knows the column type of `date` (DATETIME / INT / VARCHAR / ...)
+	 * and the DB dialect quirks. LogRetention hands it the cutoff timestamp
+	 * and the operation mode; the adapter returns the exact SQL to execute.
+	 *
+	 * Return null to skip the chunk (no SQL to issue — e.g., table doesn't
+	 * exist, or max_rows=0 with nothing to age-trim).
+	 *
+	 * @param string  $log_table  Sanitized table name (already validated by LogRetention).
+	 * @param int     $cutoff     Unix timestamp; rows older than this are deleted.
+	 * @param string  $mode       'age' (delete WHERE date < cutoff) or 'rows' (keep newest N).
+	 * @param int     $chunk_size DELETE LIMIT for chunked deletes.
+	 * @param int     $max_rows   Row-count cap (0 = no cap); only meaningful in 'rows' mode.
+	 * @return string|null        Schema-correct SQL, or null to skip this chunk.
+	 */
+	public function build_log_retention_delete_sql(
+		string $log_table,
+		int $cutoff,
+		string $mode,
+		int $chunk_size,
+		int $max_rows
+	): ?string;
 }

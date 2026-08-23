@@ -467,4 +467,30 @@ SQL;
 		}
 		return null;
 	}
+
+	public function build_log_retention_delete_sql(
+		string $log_table,
+		int $cutoff,
+		string $mode,
+		int $chunk_size,
+		int $max_rows
+		): ?string {
+			// Same dialect as WackoWikiAdapter (MySQL/MariaDB), same DATETIME column.
+			// Subclass or share if you want DRY; inline keeps each adapter explicit.
+			$cutoff_str = gmdate('Y-m-d H:i:s', $cutoff);
+
+			if ($mode === 'rows') {
+				return sprintf(
+					'DELETE FROM `%s` ORDER BY `date` ASC LIMIT %d',
+					$log_table,
+					$chunk_size
+					);
+			}
+
+			return sprintf(
+				"DELETE FROM `%s` WHERE `date` < '%s'",
+				$log_table,
+				$cutoff_str
+				);
+	}
 }

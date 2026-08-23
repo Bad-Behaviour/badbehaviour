@@ -942,6 +942,50 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 		}
 	}
 
+	public function build_log_retention_delete_sql(
+		string $log_table,
+		int $cutoff,
+		string $mode,
+		int $chunk_size,
+		int $max_rows
+		): ?string {
+
+		if ($mode === 'rows') {
+			// Keep newest N rows; delete the rest.
+			//
+			// SQLite supports `DELETE ... ORDER BY ... LIMIT N` natively.
+			// MySQL also accepts it for single-table DELETE.
+			// PostgreSQL would need a subquery, but this adapter targets
+			// MySQL/MariaDB and SQLite only — WackoWiki doesn't run on PG.
+			//
+			// The `check = 0` clause preserves operator-pinned rows
+			// (the retention contract from the JSDoc — see set_log_check()).
+			return sprintf(
+				'DELETE FROM `%s` WHERE `check` = 0 ORDER BY `date` ASC LIMIT %d',
+				$log_table,
+				$chunk_size
+			);
+		}
+
+		// 'age' mode: rows older than the cutoff.
+		//
+		// Both WackoWiki dialects store `date` as DATETIME
+		// (MySQL: 'YYYY-MM-DD HH:MM:SS', SQLite TEXT-as-DATETIME).
+		//
+		// log_request() writes via gmdate('Y-m-d H:i:s') — UTC, fixed-width,
+		// zero-padded. String comparison on this format gives correct
+		// chronological order (RFC 3339 / ISO 8601 lexical order ≡ chronological).
+		//
+		// Format the cutoff the same way so the comparison is apples-to-apples.
+		$cutoff_str = gmdate('Y-m-d H:i:s', $cutoff);
+
+		return sprintf(
+			"DELETE FROM `%s` WHERE `date` < '%s' AND `check` = 0",
+			$log_table,
+			$cutoff_str
+		);
+	}
+
 	// =========================================================================
 	// CACHE (CacheInterface) — File-based
 	// =========================================================================

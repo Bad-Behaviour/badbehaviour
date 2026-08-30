@@ -242,10 +242,21 @@ final class LogRetentionTest extends TestCase
 				];
 			}
 
-			// ADD THIS METHOD:
 			public function last_query_affected_rows(): ?int
 			{
 				return null; // No DB connection → can't determine affected rows
+			}
+
+			public function build_log_retention_delete_sql(
+				string $log_table,
+				int $cutoff,
+				string $mode,
+				int $chunk_size,
+				int $max_rows
+				): ?string {
+					// No-cache test adapter — no real DB, no real SQL. Returning null
+					// tells LogRetention to skip the chunk (per the interface contract).
+					return null;
 			}
 		};
 

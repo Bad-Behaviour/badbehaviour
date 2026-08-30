@@ -546,6 +546,21 @@ final class ErrorReporterTest extends TestCase
 			{
 				// No-op success
 			}
+
+			public function last_query_affected_rows(): ?int
+			{
+				return null;
+			}
+
+			public function build_log_retention_delete_sql(
+				string $log_table,
+				int $cutoff,
+				string $mode,
+				int $chunk_size,
+				int $max_rows
+				): ?string {
+					return null;
+			}
 		};
 
 		ErrorReporter::error($adapter, 'msg', [], 'untagged');

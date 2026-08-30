@@ -164,4 +164,29 @@ class InMemoryAdapterStub implements AdapterInterface, CacheInterface
 	{
 		// no-op
 	}
+	/**
+	 * No-op affected rows — InMemoryAdapterStub has no real DB.
+	 * Returning null signals "unknown" so LogRetention treats the cleanup
+	 * as unverified and retries on the next request (per the contract
+	 * documented on AdapterInterface::last_query_affected_rows()).
+	 */
+	public function last_query_affected_rows(): ?int
+	{
+		return null;
+	}
+
+	/**
+	 * No-op DELETE builder — InMemoryAdapterStub has no real DB.
+	 * Returning null tells LogRetention to skip the chunk entirely
+	 * (no SQL to issue, nothing to clean).
+	 */
+	public function build_log_retention_delete_sql(
+		string $log_table,
+		int $cutoff,
+		string $mode,
+		int $chunk_size,
+		int $max_rows
+		): ?string {
+			return null;
+	}
 }

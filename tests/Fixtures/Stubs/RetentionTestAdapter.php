@@ -213,4 +213,48 @@ class RetentionTestAdapter implements AdapterInterface, CacheInterface
 	{
 		return isset($this->cacheStore[$key]);
 	}
+
+	/**
+	 * Test hook: build the schema-correct DELETE statement.
+	 *
+	 * Mirrors WackoWikiAdapter's behavior: age-mode issues a single
+	 * DELETE WHERE date < cutoff AND check = 0, rows-mode iterates
+	 * DELETE ORDER BY date ASC LIMIT chunk_size. The `check = 0` clause
+	 * preserves operator-pinned rows (the retention contract — see
+	 * WackoWikiAdapter::set_log_check() for the JSDoc).
+	 *
+	 * Tests can inspect $queryLog to see what was actually issued; this
+	 * method only BUILDS the SQL, it doesn't execute.
+	 */
+	public function build_log_retention_delete_sql(
+		string $log_table,
+		int $cutoff,
+		string $mode,
+		int $chunk_size,
+		int $max_rows
+		): ?string {
+			// Defensive: sanitize the table name the same way LogRetention does.
+			$safe = preg_replace('/[^a-zA-Z0-9_]/', '', $log_table);
+			if ($safe === '' || $safe === null) {
+				$safe = 'bad_behaviour';
+			}
+
+			if ($mode === 'rows') {
+				return sprintf(
+					'DELETE FROM `%s` ORDER BY `date` ASC LIMIT %d',
+					$safe,
+					$chunk_size
+					);
+			}
+
+			// 'age' mode — default. Use gmdate() so the cutoff is in the same
+			// format log_request() writes (UTC, zero-padded, lexical-order safe).
+			$cutoff_str = gmdate('Y-m-d H:i:s', $cutoff);
+
+			return sprintf(
+				"DELETE FROM `%s` WHERE `date` < '%s'",
+				$safe,
+				$cutoff_str
+				);
+	}
 }

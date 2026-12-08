@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BadBehaviour\Detection;
 
 use BadBehaviour\Configuration;
@@ -21,7 +23,8 @@ class RateLimitDetector
 
 	public function detect(RequestPackage $package): ?Result
 	{
-		if (!$this->config->rate_limit_enabled) {
+		if (!$this->config->rate_limit_enabled)
+		{
 			return null;
 		}
 
@@ -35,23 +38,30 @@ class RateLimitDetector
 		$applicable = ['global', 'per_minute'];
 
 		// Check post limit on POST requests
-		if ($method === 'POST') {
+		if ($method === 'POST')
+		{
 			$applicable[] = 'post';
 		}
 
 		// Check login limit ONLY on login URLs
-		if (preg_match('/(login|signin|auth|password)/i', $uri)) {
+		if (preg_match('/(login|signin|auth|password)/i', $uri))
+		{
 			$applicable[] = 'login';
 		}
 
-		foreach ($applicable as $name) {
-			if (!isset($limits[$name])) continue;
+		foreach ($applicable as $name)
+		{
+			if (!isset($limits[$name]))
+			{
+				continue;
+			}
 
 			$limit = $limits[$name];
 			$key = "ratelimit:$name:$ip";
 			$count = $this->adapter->increment_counter($key, $limit['window']);
 
-			if ($count > $limit['requests']) {
+			if ($count > $limit['requests'])
+			{
 				return Result::block(ResultCode::BLOCKED_RATE_LIMIT, "Rate limit exceeded: $name", $package, [
 					'limit_name' => $name,
 					'limit' => $limit['requests'],

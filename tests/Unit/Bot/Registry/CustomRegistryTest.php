@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Bot\Registry;
 
 use BadBehaviour\Bot\BotAction;
@@ -45,6 +47,10 @@ final class CustomRegistryTest extends TestCase
 {
 
 	// ---------- Helpers ----------
+
+	/**
+	 * @return array<string, mixed>
+	 */
 	private function valid_bot(string $id = 'test_bot'): array
 	{
 		return [
@@ -56,6 +62,9 @@ final class CustomRegistryTest extends TestCase
 		];
 	}
 
+	/**
+	 * @return array<string, mixed>
+	 */
 	private function full_bot(string $id = 'full_bot'): array
 	{
 		return [
@@ -248,7 +257,7 @@ final class CustomRegistryTest extends TestCase
 	// ============================================================
 	// 3. user_agent_patterns granularity
 	// ============================================================
-	#[DataProvider('tooShortPatternProvider')]
+	#[DataProvider('too_short_pattern_provider')]
 	public function test_user_agent_patterns_shorter_than_three_chars_is_rejected(string $pattern): void
 	{
 		$registry = new CustomRegistry([
@@ -263,7 +272,10 @@ final class CustomRegistryTest extends TestCase
 		$this->assertFalse($registry->has('bot'));
 	}
 
-	public static function tooShortPatternProvider(): array
+	/**
+	 * @return array<string, list<string>>
+	 */
+	public static function too_short_pattern_provider(): array
 	{
 		return [
 			'one char' => [
@@ -321,7 +333,7 @@ final class CustomRegistryTest extends TestCase
 	// ============================================================
 	// 4. Category enum validation
 	// ============================================================
-	#[DataProvider('invalidCategoryProvider')]
+	#[DataProvider('invalid_category_provider')]
 	public function test_invalid_category_is_rejected(string $category): void
 	{
 		$registry = new CustomRegistry([
@@ -334,7 +346,10 @@ final class CustomRegistryTest extends TestCase
 		$this->assertStringContainsString('category', $registry->get_errors()[0]['error']);
 	}
 
-	public static function invalidCategoryProvider(): array
+	/**
+	 * @return array<string, list<string>>
+	 */
+	public static function invalid_category_provider(): array
 	{
 		return [
 			'not_an_enum' => [
@@ -354,7 +369,8 @@ final class CustomRegistryTest extends TestCase
 
 	public function test_all_bot_category_values_are_accepted(): void
 	{
-		foreach (BotCategory::cases() as $cat) {
+		foreach (BotCategory::cases() as $cat)
+		{
 			$registry = new CustomRegistry([
 				"bot_{$cat->value}" => array_merge($this->valid_bot(), [
 					'category' => $cat->value
@@ -369,7 +385,7 @@ final class CustomRegistryTest extends TestCase
 	// ============================================================
 	// 5. default_action enum validation
 	// ============================================================
-	#[DataProvider('invalidActionProvider')]
+	#[DataProvider('invalid_action_provider')]
 	public function test_invalid_default_action_is_rejected(string $action): void
 	{
 		$registry = new CustomRegistry([
@@ -381,7 +397,10 @@ final class CustomRegistryTest extends TestCase
 		$this->assertTrue($registry->has_errors());
 	}
 
-	public static function invalidActionProvider(): array
+	/**
+	 * @return array<string, list<string>>
+	 */
+	public static function invalid_action_provider(): array
 	{
 		return [
 			'wrong_word' => [
@@ -401,7 +420,8 @@ final class CustomRegistryTest extends TestCase
 
 	public function test_all_bot_action_values_are_accepted(): void
 	{
-		foreach (BotAction::cases() as $action) {
+		foreach (BotAction::cases() as $action)
+		{
 			$registry = new CustomRegistry([
 				"bot_{$action->value}" => array_merge($this->valid_bot(), [
 					'default_action' => $action->value
@@ -411,6 +431,7 @@ final class CustomRegistryTest extends TestCase
 			$this->assertFalse($registry->has_errors(), "BotAction::{$action->name} ('{$action->value}') must be a valid default_action");
 
 			$def = $registry->get("bot_{$action->value}");
+			$this->assertNotNull($def);
 			$this->assertSame($action, $def->default_action);
 		}
 	}
@@ -452,7 +473,7 @@ final class CustomRegistryTest extends TestCase
 	 * These are the
 	 * CIDR strings the regex ACTUALLY rejects.
 	 */
-	#[DataProvider('invalidCidrProvider')]
+	#[DataProvider('invalid_cidr_provider')]
 	public function test_invalid_cidrs_are_rejected(string $cidr): void
 	{
 		$registry = new CustomRegistry([
@@ -467,7 +488,10 @@ final class CustomRegistryTest extends TestCase
 		$this->assertStringContainsString('ip_ranges', $registry->get_errors()[0]['error']);
 	}
 
-	public static function invalidCidrProvider(): array
+	/**
+	 * @return array<string, list<string>>
+	 */
+	public static function invalid_cidr_provider(): array
 	{
 		return [
 			// === Cases the regex ACTUALLY rejects ===
@@ -601,7 +625,9 @@ final class CustomRegistryTest extends TestCase
 		]);
 
 		$this->assertFalse($registry->has_errors());
-		$this->assertSame('MyBot', $registry->get('bot')->robots_txt_token);
+		$def = $registry->get('bot');
+		$this->assertNotNull($def);
+		$this->assertSame('MyBot', $def->robots_txt_token);
 	}
 
 	public function test_null_robots_txt_token_is_accepted(): void
@@ -613,7 +639,9 @@ final class CustomRegistryTest extends TestCase
 		]);
 
 		$this->assertFalse($registry->has_errors());
-		$this->assertNull($registry->get('bot')->robots_txt_token);
+		$def = $registry->get('bot');
+		$this->assertNotNull($def);
+		$this->assertNull($def->robots_txt_token);
 	}
 
 	public function test_non_string_robots_txt_token_is_rejected(): void
@@ -761,7 +789,9 @@ final class CustomRegistryTest extends TestCase
 		$registry->add($override);
 
 		$this->assertCount(1, $registry->all());
-		$this->assertSame('Overridden', $registry->get('slot')->name);
+		$def = $registry->get('slot');
+		$this->assertNotNull($def);
+		$this->assertSame('Overridden', $def->name);
 	}
 
 	// ============================================================
@@ -908,7 +938,9 @@ final class CustomRegistryTest extends TestCase
 			])
 		]);
 
-		$this->assertSame('Detailed explanation here', $registry->get('bot')->description);
+		$def = $registry->get('bot');
+		$this->assertNotNull($def);
+		$this->assertSame('Detailed explanation here', $def->description);
 	}
 
 	public function test_description_defaults_to_empty_string(): void
@@ -917,7 +949,9 @@ final class CustomRegistryTest extends TestCase
 			'bot' => $this->valid_bot()
 		]);
 
-		$this->assertSame('', $registry->get('bot')->description);
+		$def = $registry->get('bot');
+		$this->assertNotNull($def);
+		$this->assertSame('', $def->description);
 	}
 
 	public function test_count_reflects_valid_bots_only(): void

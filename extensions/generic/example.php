@@ -24,8 +24,10 @@
  *   your specific backend (Redis, Memcached, custom DB, etc.)
  */
 
-use BadBehaviour\Core\BadBehaviour;
+declare(strict_types=1);
+
 use BadBehaviour\Adapter\GenericAdapter;
+use BadBehaviour\Core\BadBehaviour;
 
 require __DIR__ . '/vendor/autoload.php';
 
@@ -42,9 +44,10 @@ $adapter = new GenericAdapter();
 $bb = BadBehaviour::with_adapter($adapter);
 $result = $bb->run();
 
-if ($result->is_actionable()) {
-    $bb->handle_result($result);
-    // handle_result() calls exit(); execution does not return.
+if ($result->is_actionable())
+{
+	$bb->handle_result($result);
+	// handle_result() calls exit(); execution does not return.
 }
 
 // === Application continues normally for ALLOWED / MONITORED requests ===

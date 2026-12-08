@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BadBehaviour\Core;
 
 enum ResultCode: string
@@ -47,7 +49,8 @@ enum ResultCode: string
 
 	public function http_status(): int
 	{
-		return match($this) {
+		return match($this)
+		{
 			self::ALLOWED => 200,
 			self::CHALLENGE_REQUIRED,
 			self::CHALLENGE_FAILED,
@@ -62,10 +65,15 @@ enum ResultCode: string
 		};
 	}
 
-	// In src/Core/ResultCode.php
-	public function getMessage(): ?string
+	/**
+	 * Human-readable description of this result code.
+	 *
+	 * @return string|null Null for codes without a meaningful description.
+	 */
+	public function get_message(): ?string
 	{
-		return match($this) {
+		return match($this)
+		{
 			self::BLOCKED_BOT => 'Known bot blocked',
 			self::BLOCKED_AI_CRAWLER => 'AI crawler blocked',
 			self::BLOCKED_SEO_CRAWLER => 'SEO crawler blocked',
@@ -146,7 +154,8 @@ enum ResultCode: string
 	 */
 	public function to_monitored(): ?self
 	{
-		return match ($this) {
+		return match ($this)
+		{
 			self::BLOCKED_BOT              => self::MONITORED_BOT,
 			self::BLOCKED_AI_CRAWLER       => self::MONITORED_AI_CRAWLER,
 			self::BLOCKED_SEO_CRAWLER      => self::MONITORED_SEO_CRAWLER,

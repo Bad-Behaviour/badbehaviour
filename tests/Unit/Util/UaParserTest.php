@@ -1,4 +1,7 @@
 <?php
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Util;
 
 use BadBehaviour\Util\UaParser;

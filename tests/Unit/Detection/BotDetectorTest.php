@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Detection;
 
 use BadBehaviour\Adapter\GenericAdapter;
@@ -7,6 +9,7 @@ use BadBehaviour\Configuration;
 use BadBehaviour\Core\Result;
 use BadBehaviour\Core\ResultCode;
 use BadBehaviour\Detection\BotDetector;
+use BadBehaviour\Tests\Fixtures\Stubs\InMemoryAdapterStub;
 use BadBehaviour\Util\RequestPackage;
 use PHPUnit\Framework\TestCase;
 
@@ -63,7 +66,7 @@ class BotDetectorTest extends TestCase
 	 * Build a RequestPackage with a sensible test UA plus typical browser
 	 * headers, so detectors that inspect headers don't produce noise.
 	 */
-	private function createPackage(string $ua, string $ip = '203.0.113.1'): RequestPackage
+	private function create_package(string $ua, string $ip = '203.0.113.1'): RequestPackage
 	{
 		return RequestPackage::create_for_test(user_agent: $ua, ip: $ip);
 	}
@@ -75,10 +78,9 @@ class BotDetectorTest extends TestCase
 	{
 		// 66.249.64.1 is in googlebot's static range 66.249.64.0/19.
 		// IP match short-circuits before DNS verification is consulted.
-		$package = $this->createPackage('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', '66.249.64.1');
+		$package = $this->create_package('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', '66.249.64.1');
 
 		$result = $this->detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_allowed(), 'Googlebot from a static Google IP must be allowed without DNS');
 	}
@@ -96,10 +98,9 @@ class BotDetectorTest extends TestCase
 		// DuckDuckBot has verify_dns=false and no static ranges; under
 		// the old (buggy) behavior, claiming to be DuckDuckBot from an
 		// unknown IP was a hard block. Under the fix, it's allowed.
-		$package = $this->createPackage('Mozilla/5.0 (compatible; DuckDuckBot/1.1; +http://duckduckgo.com/duckduckbot.html)', '192.0.2.1');
+		$package = $this->create_package('Mozilla/5.0 (compatible; DuckDuckBot/1.1; +http://duckduckgo.com/duckduckbot.html)', '192.0.2.1');
 
 		$result = $this->detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_allowed(), 'Under strict_search_engines=false (default), unverified UA-only ' . 'search engines fall through to def->default_action, not BLOCK');
 		$this->assertSame('search_engine', $result->metadata['bot_category'] ?? null, 'Bot is still correctly categorized as SEARCH_ENGINE even when allowed');
@@ -133,10 +134,9 @@ class BotDetectorTest extends TestCase
 
 		$detector = new BotDetector($config, $adapter);
 
-		$package = $this->createPackage('Mozilla/5.0 (compatible; DuckDuckBot/1.1)', '192.0.2.1');
+		$package = $this->create_package('Mozilla/5.0 (compatible; DuckDuckBot/1.1)', '192.0.2.1');
 
 		$result = $detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_enforced_block(), 'strict_search_engines=true must hard-block unverified SEs');
 		$this->assertSame(ResultCode::BLOCKED_BOT, $result->code);
@@ -173,10 +173,9 @@ class BotDetectorTest extends TestCase
 		$detector = new BotDetector($config, $adapter);
 
 		// 66.249.64.1 is in googlebot's static range → verified.
-		$package = $this->createPackage('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', '66.249.64.1');
+		$package = $this->create_package('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', '66.249.64.1');
 
 		$result = $detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_allowed(), 'Verified Googlebot must pass even when strict_search_engines=true');
 	}
@@ -188,10 +187,9 @@ class BotDetectorTest extends TestCase
 	{
 		// GPTBot's static range 20.15.240.0/20 includes 20.15.240.1.
 		// IP match short-circuits → ALLOW regardless of dns-verification state.
-		$package = $this->createPackage('GPTBot/1.0', '20.15.240.1');
+		$package = $this->create_package('GPTBot/1.0', '20.15.240.1');
 
 		$result = $this->detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_allowed(), 'GPTBot from a static OpenAI IP must be allowed');
 	}
@@ -220,9 +218,8 @@ class BotDetectorTest extends TestCase
 		$detector = new BotDetector($config, $adapter);
 
 		// 192.0.2.1 is in no ClaudeBot range; DNS fails in test env → unverified.
-		$package = $this->createPackage('ClaudeBot/1.0', '192.0.2.1');
+		$package = $this->create_package('ClaudeBot/1.0', '192.0.2.1');
 		$result = $detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->requires_challenge());
 		$this->assertSame(ResultCode::CHALLENGE_REQUIRED, $result->code);
@@ -249,9 +246,8 @@ class BotDetectorTest extends TestCase
 		], $adapter);
 
 		$detector = new BotDetector($config, $adapter);
-		$package = $this->createPackage('ClaudeBot/1.0', '192.0.2.1');
+		$package = $this->create_package('ClaudeBot/1.0', '192.0.2.1');
 		$result = $detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_blocked());
 		$this->assertSame(ResultCode::BLOCKED_AI_CRAWLER, $result->code);
@@ -262,10 +258,9 @@ class BotDetectorTest extends TestCase
 	// ============================================================
 	public function test_seo_crawler_block_when_unverified(): void
 	{
-		$package = $this->createPackage('SemrushBot/1.0', '192.0.2.1');
+		$package = $this->create_package('SemrushBot/1.0', '192.0.2.1');
 
 		$result = $this->detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_blocked());
 		$this->assertSame(ResultCode::BLOCKED_SEO_CRAWLER, $result->code);
@@ -278,10 +273,9 @@ class BotDetectorTest extends TestCase
 	{
 		// SOCIAL_CRAWLER + verified=false → LOG_ONLY → Result::allow().
 		// The bot's UA matches the registry but verification fails.
-		$package = $this->createPackage('facebookexternalhit/1.1', '192.0.2.1');
+		$package = $this->create_package('facebookexternalhit/1.1', '192.0.2.1');
 
 		$result = $this->detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_allowed(), 'Unverified social crawler → LOG_ONLY → ALLOWED code with ENFORCED enforcement');
 	}
@@ -293,11 +287,18 @@ class BotDetectorTest extends TestCase
 	{
 		// Pre-populate the cache with a dynamic range that includes our IP.
 		// dynamic_ip_ranges is disabled by default, but here we explicitly enable it.
-		$cacheAdapter = new GenericAdapter();
-		$cacheAdapter->set('bb:ip_ranges:merged', [
+		//
+		// The merged payload is keyed by bot id — that association is what
+		// lets BotDetector match a range against the bot it belongs to.
+		//
+		// The range below is deliberately NOT part of Googlebot's static
+		// range list, so the only way this request can be verified is via
+		// the dynamic-range cache.
+		$cache_adapter = new InMemoryAdapterStub();
+		$cache_adapter->set('bb:ip_ranges:merged', [
 			'data' => [
 				'googlebot' => [
-					'64.233.160.0/19'
+					'203.0.113.0/24'
 				]
 			],
 			'fetched' => time()
@@ -320,16 +321,47 @@ class BotDetectorTest extends TestCase
 					'malicious'
 				]
 			]
-		], $cacheAdapter);
+		], $cache_adapter);
 
-		$detector = new BotDetector($config, $cacheAdapter);
+		$detector = new BotDetector($config, $cache_adapter);
 
-		$package = $this->createPackage('Mozilla/5.0 (compatible; Googlebot/2.1)', '64.233.160.1');
+		$package = $this->create_package('Mozilla/5.0 (compatible; Googlebot/2.1)', '203.0.113.5');
 
 		$result = $detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_allowed(), 'Googlebot IP from dynamic-range cache must be allowed');
+		$this->assertTrue($result->metadata['bot_verified'], 'Dynamic-range match must verify the bot');
+	}
+
+	public function test_dynamic_range_for_other_bot_does_not_verify_googlebot(): void
+	{
+		// A dynamic range published for a *different* bot must never
+		// verify Googlebot — the bot-id association is the whole point.
+		$cache_adapter = new InMemoryAdapterStub();
+		$cache_adapter->set('bb:ip_ranges:merged', [
+			'data' => [
+				'gptbot' => [
+					'203.0.113.0/24'
+				]
+			],
+			'fetched' => time()
+		], 3600);
+
+		$config = Configuration::from_array([
+			'preset' => 'full',
+			'strict_search_engines' => true,
+			'dynamic_ip_ranges' => [
+				'enabled' => true
+			]
+		], $cache_adapter);
+
+		$detector = new BotDetector($config, $cache_adapter);
+
+		$package = $this->create_package('Mozilla/5.0 (compatible; Googlebot/2.1)', '203.0.113.5');
+
+		$result = $detector->detect($package);
+		$this->assertNotNull($result);
+		$this->assertTrue($result->is_blocked(), 'A range published for another bot must not verify Googlebot');
 	}
 
 	public function test_dynamic_ranges_disabled_uses_static(): void
@@ -357,7 +389,7 @@ class BotDetectorTest extends TestCase
 
 		$detector = new BotDetector($config, new GenericAdapter());
 
-		$package = $this->createPackage('Mozilla/5.0 (compatible; Googlebot/2.1)', '66.249.64.1');
+		$package = $this->create_package('Mozilla/5.0 (compatible; Googlebot/2.1)', '66.249.64.1');
 
 		$result = $detector->detect($package);
 		$this->assertNotNull($result);
@@ -376,10 +408,9 @@ class BotDetectorTest extends TestCase
 		// 173.245.48.1 is in cloudflare_health's static range 173.245.48.0/20.
 		// Even with a UA that doesn't match any bot, the cloud-infra
 		// whitelist fast-path returns ALLOW.
-		$package = $this->createPackage('Some Random Probe Agent', '173.245.48.1');
+		$package = $this->create_package('Some Random Probe Agent', '173.245.48.1');
 
 		$result = $this->detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_allowed(), 'Cloudflare probe IPs MUST be allowed — blocking them takes origin offline');
 	}
@@ -390,10 +421,9 @@ class BotDetectorTest extends TestCase
 		// 'AWS-ELB-HealthChecker/1.0' matches the registry. The
 		// CLOUD_INFRASTRUCTURE category has a hard-coded ALLOW safety
 		// override in BotDetector::determine_action() — verified below.
-		$package = $this->createPackage('AWS-ELB-HealthChecker/1.0', '54.239.128.1');
+		$package = $this->create_package('AWS-ELB-HealthChecker/1.0', '54.239.128.1');
 
 		$result = $this->detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_allowed(), 'AWS ELB health check MUST be allowed (via CLOUD_INFRASTRUCTURE safety override)');
 	}
@@ -401,10 +431,9 @@ class BotDetectorTest extends TestCase
 	public function test_gcp_load_balancer_health_always_allowed(): void
 	{
 		// 35.191.1.1 is in google_cloud_health's range 35.191.0.0/16.
-		$package = $this->createPackage('GoogleHC', '35.191.1.1');
+		$package = $this->create_package('GoogleHC', '35.191.1.1');
 
 		$result = $this->detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_allowed(), 'GCP LB health probes MUST be allowed');
 	}
@@ -412,10 +441,9 @@ class BotDetectorTest extends TestCase
 	public function test_azure_health_probe_always_allowed(): void
 	{
 		// 168.63.129.16 is in azure_health's range 168.63.0.0/16.
-		$package = $this->createPackage('Azure-LB-Health-Probe', '168.63.129.16');
+		$package = $this->create_package('Azure-LB-Health-Probe', '168.63.129.16');
 
 		$result = $this->detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_allowed(), 'Azure health probes MUST be allowed');
 	}
@@ -423,10 +451,9 @@ class BotDetectorTest extends TestCase
 	public function test_fastly_health_always_allowed(): void
 	{
 		// 151.101.1.1 is in fastly_health's range 151.101.0.0/16.
-		$package = $this->createPackage('Fastly', '151.101.1.1');
+		$package = $this->create_package('Fastly', '151.101.1.1');
 
 		$result = $this->detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_allowed(), 'Fastly health probes MUST be allowed');
 	}
@@ -444,10 +471,9 @@ class BotDetectorTest extends TestCase
 	{
 		// coccoc has verify_dns=false → UA-only matching.
 		// Under the old buggy behavior this was BLOCKED.
-		$package = $this->createPackage('Mozilla/5.0 (compatible; coccocbot/2.0; +http://coccoc.com)', '192.0.2.1');
+		$package = $this->create_package('Mozilla/5.0 (compatible; coccocbot/2.0; +http://coccoc.com)', '192.0.2.1');
 
 		$result = $this->detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_allowed(), 'coccoc has verify_dns=false and no static ranges; lenient ' . 'strict_search_engines default allows UA-only SEs through');
 		$this->assertSame('search_engine', $result->metadata['bot_category'] ?? null);
@@ -458,10 +484,9 @@ class BotDetectorTest extends TestCase
 		// Mail.ru has verify_dns=true, but with no static ranges and DNS
 		// failing in tests, it ends up unverified. Old behavior: BLOCK.
 		// New behavior: allowed under lenient default.
-		$package = $this->createPackage('Mozilla/5.0 (compatible; Mail.RU_Bot/2.0)', '192.0.2.1');
+		$package = $this->create_package('Mozilla/5.0 (compatible; Mail.RU_Bot/2.0)', '192.0.2.1');
 
 		$result = $this->detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_allowed(), 'Mail.ru unverified under lenient default must pass (verifies ' . 'strict_search_engines gate handles DNS-fail-true case)');
 	}
@@ -490,9 +515,10 @@ class BotDetectorTest extends TestCase
 
 		$detector = new BotDetector($config, $adapter);
 
-		$package = $this->createPackage('Mozilla/5.0 (compatible; coccocbot/2.0; +http://coccoc.com)', '192.0.2.1');
+		$package = $this->create_package('Mozilla/5.0 (compatible; coccocbot/2.0; +http://coccoc.com)', '192.0.2.1');
 
 		$result = $detector->detect($package);
+		$this->assertNotNull($result);
 
 		$this->assertTrue($result->is_enforced_block(), 'Under strict_search_engines=true, UA-only SEs are blocked');
 		$this->assertSame(ResultCode::BLOCKED_BOT, $result->code);
@@ -503,9 +529,10 @@ class BotDetectorTest extends TestCase
 	// ============================================================
 	public function test_amazonbot_blocked_when_unverified(): void
 	{
-		$package = $this->createPackage('Mozilla/5.0 (compatible; Amazonbot/1.0; +https://developer.amazon.com/support/amazonbot)', '192.0.2.1');
+		$package = $this->create_package('Mozilla/5.0 (compatible; Amazonbot/1.0; +https://developer.amazon.com/support/amazonbot)', '192.0.2.1');
 
 		$result = $this->detector->detect($package);
+		$this->assertNotNull($result);
 
 		$this->assertTrue($result->is_blocked());
 		$this->assertSame(ResultCode::BLOCKED_AI_CRAWLER, $result->code);
@@ -513,18 +540,20 @@ class BotDetectorTest extends TestCase
 
 	public function test_diffbot_blocked_when_unverified(): void
 	{
-		$package = $this->createPackage('Diffbot/2.0 (+https://www.diffbot.com)', '192.0.2.1');
+		$package = $this->create_package('Diffbot/2.0 (+https://www.diffbot.com)', '192.0.2.1');
 
 		$result = $this->detector->detect($package);
+		$this->assertNotNull($result);
 
 		$this->assertTrue($result->is_blocked());
 	}
 
 	public function test_brightdata_blocked_by_default(): void
 	{
-		$package = $this->createPackage('Mozilla/5.0 (compatible; BrightData/1.0)', '192.0.2.1');
+		$package = $this->create_package('Mozilla/5.0 (compatible; BrightData/1.0)', '192.0.2.1');
 
 		$result = $this->detector->detect($package);
+		$this->assertNotNull($result);
 
 		$this->assertTrue($result->is_blocked(), 'BrightData residential proxy must default to BLOCK');
 		$this->assertSame(ResultCode::BLOCKED_BOT, $result->code, 'Residential proxy uses the generic BLOCKED_BOT code (see BotDetector::code_for_category)');
@@ -536,10 +565,9 @@ class BotDetectorTest extends TestCase
 	public function test_facebook_catalog_allowed(): void
 	{
 		// 157.240.1.1 is in facebook_catalog's range 157.240.0.0/16.
-		$package = $this->createPackage('facebookcatalog/1.0', '157.240.1.1');
+		$package = $this->create_package('facebookcatalog/1.0', '157.240.1.1');
 
 		$result = $this->detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_allowed(), 'Facebook Catalog MUST be allowed (product feed revenue)');
 	}
@@ -550,10 +578,9 @@ class BotDetectorTest extends TestCase
 	public function test_feedly_allowed(): void
 	{
 		// 54.144.1.1 is in feedly's range 54.144.0.0/16.
-		$package = $this->createPackage('Feedly/1.0 (+https://www.feedly.com/fetcher.html)', '54.144.1.1');
+		$package = $this->create_package('Feedly/1.0 (+https://www.feedly.com/fetcher.html)', '54.144.1.1');
 
 		$result = $this->detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_allowed(), 'Feedly MUST be allowed (RSS reader brings real users)');
 	}
@@ -561,10 +588,9 @@ class BotDetectorTest extends TestCase
 	public function test_apple_news_allowed(): void
 	{
 		// 17.1.2.3 is in apple_news's range 17.0.0.0/8.
-		$package = $this->createPackage('AppleNewsBot', '17.1.2.3');
+		$package = $this->create_package('AppleNewsBot', '17.1.2.3');
 
 		$result = $this->detector->detect($package);
-
 		$this->assertNotNull($result);
 		$this->assertTrue($result->is_allowed(), 'Apple News MUST be allowed (publisher visibility)');
 	}

@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Bot;
 
 use BadBehaviour\Bot\Registry\DefaultRegistry;
@@ -36,7 +38,6 @@ class RegistryTest extends TestCase
 	{
 		$all = $this->registry->all();
 
-		$this->assertIsArray($all);
 		$this->assertGreaterThan(50, count($all), 'Should have 50+ bots after 3.1 expansion');
 
 		$categories = array_map(fn ($bot) => $bot->category, $all);
@@ -61,7 +62,8 @@ class RegistryTest extends TestCase
 		$engines = $this->registry->search_engines();
 		$this->assertGreaterThanOrEqual(20, count($engines), 'Should have 20+ search engines after regional additions');
 
-		foreach ($engines as $id => $bot) {
+		foreach ($engines as $id => $bot)
+		{
 			$this->assertEquals($id, $bot->id);
 			$this->assertNotEmpty($bot->name);
 			$this->assertNotEmpty($bot->user_agent_patterns);
@@ -91,7 +93,8 @@ class RegistryTest extends TestCase
 	{
 		$monitoring = $this->registry->monitoring();
 
-		foreach ($monitoring as $bot) {
+		foreach ($monitoring as $bot)
+		{
 			$this->assertEquals(BotCategory::MONITORING, $bot->category);
 			$this->assertEquals(BotAction::ALLOW, $bot->default_action);
 		}
@@ -163,7 +166,8 @@ class RegistryTest extends TestCase
 		$this->assertArrayHasKey('apple_news', $feeds);
 		$this->assertArrayHasKey('google_news', $feeds);
 
-		foreach ($feeds as $bot) {
+		foreach ($feeds as $bot)
+		{
 			$this->assertEquals(BotCategory::FEED_READER, $bot->category);
 			$this->assertEquals(BotAction::ALLOW, $bot->default_action);
 		}
@@ -179,7 +183,8 @@ class RegistryTest extends TestCase
 		$this->assertArrayHasKey('facebook_catalog', $shopping);
 		$this->assertArrayHasKey('pinterest_shopping', $shopping);
 
-		foreach ($shopping as $bot) {
+		foreach ($shopping as $bot)
+		{
 			$this->assertEquals(BotCategory::SHOPPING_CRAWLER, $bot->category);
 			$this->assertEquals(BotAction::ALLOW, $bot->default_action, "Shopping bot {$bot->id} must ALLOW (revenue)");
 		}
@@ -190,7 +195,8 @@ class RegistryTest extends TestCase
 		$cloud = $this->registry->cloud_infrastructure();
 		$this->assertNotEmpty($cloud);
 
-		foreach ($cloud as $bot) {
+		foreach ($cloud as $bot)
+		{
 			$this->assertEquals(BotCategory::CLOUD_INFRASTRUCTURE, $bot->category);
 			$this->assertEquals(BotAction::ALLOW, $bot->default_action, "CRITICAL: Cloud bot {$bot->id} must ALLOW");
 
@@ -214,7 +220,8 @@ class RegistryTest extends TestCase
 		$scanners = $this->registry->security_scanners();
 		$this->assertNotEmpty($scanners);
 
-		foreach ($scanners as $bot) {
+		foreach ($scanners as $bot)
+		{
 			$this->assertEquals(BotCategory::SECURITY_SCANNER, $bot->category);
 			$this->assertEquals(BotAction::LOG_ONLY, $bot->default_action, "Security scanner {$bot->id} should be LOG_ONLY (auditing)");
 		}
@@ -248,7 +255,8 @@ class RegistryTest extends TestCase
 	public function test_all_bots_have_valid_action(): void
 	{
 		$valid_actions = array_column(BotAction::cases(), 'value');
-		foreach ($this->registry->all() as $bot) {
+		foreach ($this->registry->all() as $bot)
+		{
 			$this->assertContains($bot->default_action->value, $valid_actions, "Bot {$bot->id} has invalid action");
 		}
 	}
@@ -256,7 +264,8 @@ class RegistryTest extends TestCase
 	public function test_all_bots_have_valid_category(): void
 	{
 		$valid_categories = array_column(BotCategory::cases(), 'value');
-		foreach ($this->registry->all() as $bot) {
+		foreach ($this->registry->all() as $bot)
+		{
 			$this->assertContains($bot->category->value, $valid_categories, "Bot {$bot->id} has invalid category {$bot->category->value}");
 		}
 	}
@@ -272,7 +281,8 @@ class RegistryTest extends TestCase
 	public function test_residential_crawler_default_action_is_block(): void
 	{
 		$residential = $this->registry->residential_crawlers();
-		foreach ($residential as $bot) {
+		foreach ($residential as $bot)
+		{
 			$this->assertEquals(BotCategory::RESIDENTIAL_PROXY, $bot->category);
 			$this->assertEquals(BotAction::BLOCK, $bot->default_action, "Residential crawler {$bot->id} must default to BLOCK");
 		}

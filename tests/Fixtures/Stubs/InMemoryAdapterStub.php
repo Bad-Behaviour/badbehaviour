@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Fixtures\Stubs;
 
 use BadBehaviour\Core\Interfaces\AdapterInterface;
@@ -30,8 +32,11 @@ class InMemoryAdapterStub implements AdapterInterface, CacheInterface
 		$this->call_count ++;
 		$entry = $this->cache[$key] ?? null;
 		if (! $entry)
+		{
 			return null;
-		if (($entry['expires'] ?? 0) < time()) {
+		}
+		if (($entry['expires'] ?? 0) < time())
+		{
 			unset($this->cache[$key]);
 			return null;
 		}
@@ -60,7 +65,8 @@ class InMemoryAdapterStub implements AdapterInterface, CacheInterface
 		$window_start = $now - $window;
 
 		$data = $this->counters[$key] ?? null;
-		if ($data === null || $data < $window_start) {
+		if ($data === null || $data < $window_start)
+		{
 			$this->counters[$key] = $now;
 			return 1;
 		}
@@ -186,7 +192,8 @@ class InMemoryAdapterStub implements AdapterInterface, CacheInterface
 		string $mode,
 		int $chunk_size,
 		int $max_rows
-		): ?string {
+		): ?string
+		{
 			return null;
 	}
 }

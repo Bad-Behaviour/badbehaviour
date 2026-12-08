@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace BadBehaviour\Util;
@@ -108,7 +109,8 @@ final class LogRetention
 		float $max_total_seconds = self::DEFAULT_MAX_TOTAL_SECONDS,
 		?callable $clock = null,
 		?callable $rng = null,
-	) {
+	)
+	{
 		$this->adapter = $adapter;
 		$this->config = $config;
 		$this->cache = $cache ?? ($adapter instanceof CacheInterface ? $adapter : null);
@@ -134,9 +136,11 @@ final class LogRetention
 	 */
 	public function maybe_cleanup(): RetentionDecision
 	{
-		try {
+		try
+		{
 			// Master switch — bail before any side effects when disabled.
-			if (!$this->config->log_retention_enabled) {
+			if (!$this->config->log_retention_enabled)
+			{
 				return RetentionDecision::skip('disabled');
 			}
 
@@ -144,11 +148,13 @@ final class LogRetention
 			$denominator = $this->config->log_retention_probability_denominator;
 			$rng = $this->rng;
 			$roll = $rng(1, $denominator);
-			if ($roll !== 1) {
+			if ($roll !== 1)
+			{
 				return RetentionDecision::skip('probability');
 			}
 
-			if ($this->cache === null) {
+			if ($this->cache === null)
+			{
 				// No shared cache → no mutex possible. Without a mutex we
 				// can't safely rate-limit cleanup across workers. Bail to
 				// the caller; they can still call force_cleanup_now() from
@@ -157,7 +163,8 @@ final class LogRetention
 			}
 
 			// === Gate 2: Cooldown (lock held = another worker cleaning) ===
-			if ($this->cache->get(self::CACHE_KEY_LOCK) !== null) {
+			if ($this->cache->get(self::CACHE_KEY_LOCK) !== null)
+			{
 				return RetentionDecision::skip('cooldown');
 			}
 
@@ -166,13 +173,15 @@ final class LogRetention
 			$last_run_age = $this->compute_last_run_age($last_run);
 
 			if ($last_run_age !== null
-				&& $last_run_age < $this->config->log_retention_min_interval_seconds) {
+				&& $last_run_age < $this->config->log_retention_min_interval_seconds)
+				{
 				return RetentionDecision::skip('fresh');
 			}
 
 			// === Gate 4: Mutex ===
 			$lock_acquired = $this->try_acquire_lock();
-			if (!$lock_acquired) {
+			if (!$lock_acquired)
+			{
 				return RetentionDecision::skip('mutex_lost');
 			}
 
@@ -181,7 +190,9 @@ final class LogRetention
 				last_run_age: $last_run_age,
 				staleness_floor: $this->config->log_retention_min_interval_seconds,
 			);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::error(
 				$this->adapter,
 				'LogRetention: maybe_cleanup failed; skipping',
@@ -225,7 +236,8 @@ final class LogRetention
 
 		// === Phase 1: Probe table ===
 		$probe = $this->probe_table($log_table);
-		if ($probe['error'] !== null) {
+		if ($probe['error'] !== null)
+		{
 			return $this->finalize($start, 0, 0, 0, $log_table, 'none', $probe['error']);
 		}
 
@@ -239,7 +251,8 @@ final class LogRetention
 		$iterations = 0;
 		$affected_known = true; // becomes false if any iteration reports null
 
-		if ($max_rows > 0 && $total > $max_rows) {
+		if ($max_rows > 0 && $total > $max_rows)
+		{
 			$limit_by = 'rows';
 		}
 
@@ -254,24 +267,30 @@ final class LogRetention
 		$safety_iterations = 0;
 		$max_iterations = 1000;
 
-		try {
-			while (true) {
-				if ($this->microtime() >= $deadline) {
+		try
+		{
+			while (true)
+			{
+				if ($this->microtime() >= $deadline)
+				{
 					break;
 				}
-				if (++$safety_iterations > $max_iterations) {
+				if (++$safety_iterations > $max_iterations)
+				{
 					break;
 				}
 
 				$sql = $this->build_delete_sql($log_table, $cutoff, $max_rows, $limit_by);
-				if ($sql === null) {
+				if ($sql === null)
+				{
 					break;
 				}
 
 				$ok = $this->adapter->query($sql);
 				$iterations++;
 
-				if (!$ok) {
+				if (!$ok)
+				{
 					return $this->finalize(
 						$start, $rows_deleted, $iterations,
 						$cutoff, $log_table, $limit_by,
@@ -285,30 +304,35 @@ final class LogRetention
 				//   int(N>0):  N rows deleted. Continue if rows-mode; break if age-mode.
 				//   int(0):    Query succeeded; nothing matched. Break.
 				//   null:      Adapter can't tell. One-shot diagnostic + break.
-				$affected = method_exists($this->adapter, 'last_query_affected_rows')
-					? $this->adapter->last_query_affected_rows()
-					: null;
+				$affected = $this->adapter->last_query_affected_rows();
 
-				if ($affected === null) {
+				if ($affected === null)
+				{
 					$this->log_unknown_affected_rows($log_table);
 					$affected_known = false;
 					break;
 				}
 
-				if ($affected > 0) {
+				if ($affected > 0)
+				{
 					$rows_deleted += $affected;
 					// In age mode, one DELETE is enough. In rows mode, keep iterating.
-					if ($limit_by !== 'rows') {
+					if ($limit_by !== 'rows')
+					{
 						break;
 					}
 					// Continue: try to delete another chunk.
-				} else {
+				}
+				else
+				{
 					// $affected === 0: query ran but matched nothing.
 					break;
 				}
 			}
 
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::error(
 				$this->adapter,
 				'LogRetention: do_cleanup failed',
@@ -344,23 +368,31 @@ final class LogRetention
 		// for min_interval_seconds, hiding the underlying bug.
 		$should_record_last_run = $rows_deleted > 0;
 
-		if ($this->cache !== null && $should_record_last_run) {
-			try {
+		if ($this->cache !== null && $should_record_last_run)
+		{
+			try
+			{
 				$this->cache->set(
 					self::CACHE_KEY_LAST_RUN,
 					$this->now(),
 					$this->config->log_retention_min_interval_seconds * 2
 					);
-			} catch (\Throwable $e) {
+			}
+			catch (\Throwable $e)
+			{
 				// Non-fatal: next request will retry based on the lock TTL.
 			}
 		}
 
 		// === Phase 5: Clear the lock ===
-		if ($this->cache !== null) {
-			try {
+		if ($this->cache !== null)
+		{
+			try
+			{
 				$this->cache->delete(self::CACHE_KEY_LOCK);
-			} catch (\Throwable $e) {
+			}
+			catch (\Throwable $e)
+			{
 				// Lock TTL will eventually clear it — non-fatal.
 			}
 		}
@@ -406,7 +438,8 @@ final class LogRetention
 	 */
 	public function force_cleanup_now(): ?RetentionResult
 	{
-		if (!$this->config->log_retention_enabled) {
+		if (!$this->config->log_retention_enabled)
+		{
 			return null;
 		}
 		return $this->do_cleanup();
@@ -418,10 +451,13 @@ final class LogRetention
 
 	private function resolve_log_table(): string
 	{
-		try {
+		try
+		{
 			$settings = $this->adapter->get_settings();
 			return $settings['log_table'] ?? 'bad_behaviour';
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return 'bad_behaviour';
 		}
 	}
@@ -444,6 +480,9 @@ final class LogRetention
 	 * probe_query() fallback that subclasses can override. See
 	 * ProbeCapable interface (added below).
 	 */
+	/**
+	 * @return array{newest: int|string|null, total: int, error: string|null}
+	 */
 	private function probe_table(string $log_table): array
 	{
 		// Adapter-side probe — most adapters don't have a generic fetch().
@@ -459,12 +498,13 @@ final class LogRetention
 		// (MediaWikiAdapter, WackoWikiAdapter with table introspection)
 		// implement it for accurate "newest" computation. Adapters that
 		// can't (GenericAdapter without DB) fall back to time()-based.
-		if (method_exists($this->adapter, 'probe_log_table')) {
-			try {
-				return $this->adapter->probe_log_table($log_table);
-			} catch (\Throwable $e) {
-				// Probe failed — fall through to default.
-			}
+		try
+		{
+			return $this->adapter->probe_log_table($log_table);
+		}
+		catch (\Throwable $e)
+		{
+			// Probe failed — fall through to default.
 		}
 
 		// Default probe: we can't read query results, so we don't know
@@ -491,23 +531,31 @@ final class LogRetention
 	{
 		$now = $this->now();
 
-		if ($newest === null) {
+		if ($newest === null)
+		{
 			// No probe data — anchor on now.
 			return $now - ($max_age_days * 86400);
 		}
 
 		// Try numeric (INT column with unix timestamp)
-		if (is_numeric($newest)) {
+		if (is_numeric($newest))
+		{
 			$parsed = (int)$newest;
-			if ($parsed > 0) {
+			if ($parsed > 0)
+			{
 				return $parsed - ($max_age_days * 86400);
 			}
 		}
 
 		// Try string (DATETIME, VARCHAR ISO-8601)
-		if (is_string($newest)) {
-			$parsed = strtotime($newest);
-			if ($parsed !== false && $parsed > 0) {
+		if (is_string($newest))
+		{
+			// Adapters write the `date` column with gmdate('Y-m-d H:i:s'),
+			// i.e. UTC. Parse it back as UTC so the cutoff matches what
+			// was written regardless of the server's local timezone.
+			$parsed = strtotime($newest . ' UTC');
+			if ($parsed !== false && $parsed > 0)
+			{
 				return $parsed - ($max_age_days * 86400);
 			}
 		}
@@ -527,9 +575,11 @@ final class LogRetention
 		int $cutoff,
 		int $max_rows,
 		string $limit_by
-		): ?string {
+		): ?string
+		{
 			$safe_table = preg_replace('/[^a-zA-Z0-9_]/', '', $log_table);
-			if ($safe_table === '' || $safe_table === null) {
+			if ($safe_table === '' || $safe_table === null)
+			{
 				$safe_table = 'bad_behaviour';
 			}
 
@@ -538,13 +588,6 @@ final class LogRetention
 			$max_rows = (int)$max_rows;
 
 			// Delegate entirely to the adapter. It owns the schema.
-			if (!method_exists($this->adapter, 'build_log_retention_delete_sql')) {
-				throw new \LogicException(
-					'Adapter ' . $this->adapter::class . ' must implement '
-					. 'AdapterInterface::build_log_retention_delete_sql()'
-					);
-			}
-
 			return $this->adapter->build_log_retention_delete_sql(
 				$safe_table,
 				$cutoff,
@@ -567,16 +610,20 @@ final class LogRetention
 	 */
 	private function try_acquire_lock(): bool
 	{
-		if ($this->cache === null) {
+		if ($this->cache === null)
+		{
 			return false;
 		}
-		try {
+		try
+		{
 			return $this->cache->set(
 				self::CACHE_KEY_LOCK,
 				$this->now(),
 				$this->config->log_retention_lock_ttl
 			);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return false;
 		}
 	}
@@ -590,18 +637,22 @@ final class LogRetention
 	 */
 	private function compute_last_run_age(mixed $last_run): ?int
 	{
-		if ($last_run === null) {
+		if ($last_run === null)
+		{
 			return null;
 		}
-		if (!is_numeric($last_run)) {
+		if (!is_numeric($last_run))
+		{
 			return null;
 		}
 		$ts = (int)$last_run;
-		if ($ts <= 0) {
+		if ($ts <= 0)
+		{
 			return null;
 		}
 		$now = $this->now();
-		if ($ts > $now + 60) {
+		if ($ts > $now + 60)
+		{
 			// Far-future timestamp — treat as malformed.
 			return null;
 		}
@@ -616,12 +667,17 @@ final class LogRetention
 		string $log_table,
 		string $limit_by,
 		?string $error
-	): RetentionResult {
+	): RetentionResult
+	{
 		// Clear the lock even on failure paths.
-		if ($this->cache !== null) {
-			try {
+		if ($this->cache !== null)
+		{
+			try
+			{
 				$this->cache->delete(self::CACHE_KEY_LOCK);
-			} catch (\Throwable $e) {
+			}
+			catch (\Throwable $e)
+			{
 				// non-fatal
 			}
 		}
@@ -642,10 +698,13 @@ final class LogRetention
 
 	private function now(): int
 	{
-		try {
+		try
+		{
 			$clock = $this->clock;
 			return (int)$clock();
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return time();
 		}
 	}
@@ -663,12 +722,14 @@ final class LogRetention
 	 */
 	private function log_unknown_affected_rows(string $log_table): void
 	{
-		if (self::$unknown_affected_rows_logged) {
+		if (self::$unknown_affected_rows_logged)
+		{
 			return;
 		}
 		self::$unknown_affected_rows_logged = true;
 
-		try {
+		try
+		{
 			ErrorReporter::warning(
 				$this->adapter,
 				'LogRetention: adapter does not report affected rows; '
@@ -683,7 +744,9 @@ final class LogRetention
 				],
 				'log_retention_unknown_affected_rows'
 				);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// ignore
 		}
 	}

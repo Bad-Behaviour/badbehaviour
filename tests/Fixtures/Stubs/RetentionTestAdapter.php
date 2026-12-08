@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Fixtures\Stubs;
 
 use BadBehaviour\Configuration;
@@ -12,7 +14,7 @@ use BadBehaviour\Util\RequestPackage;
  * Minimal adapter stub for LogRetention tests.
  *
  * Implements AdapterInterface + CacheInterface with in-memory state:
- * - query() appends to $queryLog and returns configurable success
+ * - query() appends to $query_log and returns configurable success
  * - probe_log_table() returns the configured newest/total/error
  * - cache get/set/delete works against an in-memory array
  * - get_settings() returns the configured log_table
@@ -23,42 +25,42 @@ use BadBehaviour\Util\RequestPackage;
 class RetentionTestAdapter implements AdapterInterface, CacheInterface
 {
 
-	public int $rowsAffectedPerQuery = 0;
+	public int $rows_affected_per_query = 0;
 
 	/**
 	 * When non-null, last_query_affected_rows() returns this value instead of
-	 * $rowsAffectedPerQuery.
+	 * $rows_affected_per_query.
 	 * Used to simulate adapters that genuinely
 	 * cannot report affected rows (which should return null per the
 	 * AdapterInterface contract).
 	 */
-	public ?int $rowsAffectedOverride = null;
+	public ?int $rows_affected_override = null;
 
 	/**
 	 * When true, last_query_affected_rows() returns null regardless of other settings.
 	 * Used to simulate adapters that genuinely cannot report affected rows.
 	 */
-	public bool $forceNullAffectedRows = false;
+	public bool $force_null_affected_rows = false;
 
 	/** @var string[] SQL statements passed to query() */
-	public array $queryLog = [];
+	public array $query_log = [];
 
 	/**
 	 * Configurable: should query() return true (success) or false (failure)?
 	 */
-	public bool $queryReturnsTrue = true;
+	public bool $query_returns_true = true;
 
 	/** @var array<string, mixed> In-memory cache store */
-	private array $cacheStore = [];
+	private array $cache_store = [];
 
-	public function __construct(private string $logTable = 'bad_behaviour', private int|string|null $probeNewest = null, private int $probeTotal = 0, private ?string $probeError = null)
+	public function __construct(private string $log_table = 'bad_behaviour', private int|string|null $probe_newest = null, private int $probe_total = 0, private ?string $probe_error = null)
 	{}
 
 	// AdapterInterface — minimal stubs
 	public function get_settings(): array
 	{
 		return [
-			'log_table' => $this->logTable
+			'log_table' => $this->log_table
 		];
 	}
 
@@ -93,26 +95,28 @@ class RetentionTestAdapter implements AdapterInterface, CacheInterface
 
 	public function query(string $sql): bool
 	{
-		$this->queryLog[] = $sql;
-		return $this->queryReturnsTrue;
+		$this->query_log[] = $sql;
+		return $this->query_returns_true;
 	}
 
 	/**
 	 * Test hook: how many rows did the most recent query() affect?
 	 *
-	 * Returns null when $forceNullAffectedRows is true (simulates adapters
-	 * that can't report affected rows). Otherwise returns $rowsAffectedOverride
-	 * if set, or $rowsAffectedPerQuery as default.
+	 * Returns null when $force_null_affected_rows is true (simulates adapters
+	 * that can't report affected rows). Otherwise returns $rows_affected_override
+	 * if set, or $rows_affected_per_query as default.
 	 */
 	public function last_query_affected_rows(): ?int
 	{
-		if ($this->forceNullAffectedRows) {
+		if ($this->force_null_affected_rows)
+		{
 			return null;
 		}
-		if ($this->rowsAffectedOverride !== null) {
-			return $this->rowsAffectedOverride;
+		if ($this->rows_affected_override !== null)
+		{
+			return $this->rows_affected_override;
 		}
-		return $this->rowsAffectedPerQuery;
+		return $this->rows_affected_per_query;
 	}
 
 	public function increment_counter(string $key, int $window): int
@@ -162,24 +166,26 @@ class RetentionTestAdapter implements AdapterInterface, CacheInterface
 	public function probe_log_table(string $table): array
 	{
 		return [
-			'newest' => $this->probeNewest,
-			'total' => $this->probeTotal,
-			'error' => $this->probeError
+			'newest' => $this->probe_newest,
+			'total' => $this->probe_total,
+			'error' => $this->probe_error
 		];
 	}
 
 	// CacheInterface — in-memory store
 	public function get(string $key): mixed
 	{
-		if (! isset($this->cacheStore[$key])) {
+		if (! isset($this->cache_store[$key]))
+		{
 			return null;
 		}
 		[
 			$value,
 			$expires
-		] = $this->cacheStore[$key];
-		if ($expires > 0 && $expires < time()) {
-			unset($this->cacheStore[$key]);
+		] = $this->cache_store[$key];
+		if ($expires > 0 && $expires < time())
+		{
+			unset($this->cache_store[$key]);
 			return null;
 		}
 		return $value;
@@ -187,7 +193,7 @@ class RetentionTestAdapter implements AdapterInterface, CacheInterface
 
 	public function set(string $key, mixed $value, int $ttl): bool
 	{
-		$this->cacheStore[$key] = [
+		$this->cache_store[$key] = [
 			$value,
 			$ttl > 0 ? time() + $ttl : 0
 		];
@@ -196,22 +202,22 @@ class RetentionTestAdapter implements AdapterInterface, CacheInterface
 
 	public function delete(string $key): bool
 	{
-		unset($this->cacheStore[$key]);
+		unset($this->cache_store[$key]);
 		return true;
 	}
 
 	// Test helpers
-	public function seedCache(string $key, mixed $value, int $ttl = 0): void
+	public function seed_cache(string $key, mixed $value, int $ttl = 0): void
 	{
-		$this->cacheStore[$key] = [
+		$this->cache_store[$key] = [
 			$value,
 			$ttl > 0 ? time() + $ttl : 0
 		];
 	}
 
-	public function cacheHas(string $key): bool
+	public function cache_has(string $key): bool
 	{
-		return isset($this->cacheStore[$key]);
+		return isset($this->cache_store[$key]);
 	}
 
 	/**
@@ -223,7 +229,7 @@ class RetentionTestAdapter implements AdapterInterface, CacheInterface
 	 * preserves operator-pinned rows (the retention contract — see
 	 * WackoWikiAdapter::set_log_check() for the JSDoc).
 	 *
-	 * Tests can inspect $queryLog to see what was actually issued; this
+	 * Tests can inspect $query_log to see what was actually issued; this
 	 * method only BUILDS the SQL, it doesn't execute.
 	 */
 	public function build_log_retention_delete_sql(
@@ -232,14 +238,17 @@ class RetentionTestAdapter implements AdapterInterface, CacheInterface
 		string $mode,
 		int $chunk_size,
 		int $max_rows
-		): ?string {
+		): ?string
+		{
 			// Defensive: sanitize the table name the same way LogRetention does.
 			$safe = preg_replace('/[^a-zA-Z0-9_]/', '', $log_table);
-			if ($safe === '' || $safe === null) {
+			if ($safe === '' || $safe === null)
+			{
 				$safe = 'bad_behaviour';
 			}
 
-			if ($mode === 'rows') {
+			if ($mode === 'rows')
+			{
 				return sprintf(
 					'DELETE FROM `%s` ORDER BY `date` ASC LIMIT %d',
 					$safe,

@@ -1,4 +1,7 @@
 <?php
+
+declare(strict_types=1);
+
 namespace BadBehaviour;
 
 use BadBehaviour\Config\Diagnostics;
@@ -7,11 +10,39 @@ use BadBehaviour\Core\Interfaces\AdapterInterface;
 use BadBehaviour\Core\Interfaces\CacheInterface;
 use BadBehaviour\Core\Interfaces\GeoIpInterface;
 use BadBehaviour\Core\Interfaces\LoggerInterface;
+use BadBehaviour\Util\ErrorReporter;
 use BadBehaviour\Util\SafeConfigLoader;
 use BadBehaviour\Util\SafeMode;
 
 readonly class Configuration
 {
+	/**
+	 * @param list<string>         $reverse_proxy_addresses
+	 * @param list<string>         $dnsbl_lists
+	 * @param list<string>         $allowed_ai_crawlers
+	 * @param list<string>         $blocked_bot_categories
+	 * @param list<string>         $challenge_bot_categories
+	 * @param list<string>         $log_only_bot_categories
+	 * @param list<string>         $allowed_bot_categories
+	 * @param array<string, mixed> $rate_limits
+	 * @param array<string, mixed> $custom_rules
+	 * @param list<string>         $bad_ja3_fingerprints
+	 * @param list<string>         $bad_h2_fingerprints
+	 * @param list<string>         $bot_header_orders
+	 * @param list<string>         $expected_ja3
+	 * @param list<string>         $blocked_countries
+	 * @param list<string>         $blocked_asns
+	 * @param list<string>         $skip_static_extensions
+	 * @param list<string>         $skip_static_paths
+	 * @param list<string>         $body_scan_skip_fields
+	 * @param list<string>         $safe_download_path_prefixes
+	 * @param list<string>         $safe_download_handler_suffixes
+	 * @param list<string>         $dynamic_ip_ranges_feeds
+	 * @param list<string>         $on_demand_ip_refresh_bot_ids
+	 * @param list<string>         $on_demand_ip_refresh_cloud_providers
+	 * @param list<string>         $head_referer_exempt_paths
+	 * @param list<string>         $asset_extensions
+	 */
 	public function __construct(
 		public bool $logging = true,
 		public bool $verbose = false,
@@ -71,6 +102,10 @@ readonly class Configuration
 
 		public array $body_scan_skip_fields = [],
 
+		public array $safe_download_path_prefixes = [],
+		public array $safe_download_handler_suffixes = [],
+		public string $safe_download_handler_query_param = 'get',
+
 		public bool $enable_fingerprinting = false,
 		public bool $inspect_json_body = false,
 		public bool $inspect_multipart_body = false,
@@ -120,19 +155,25 @@ readonly class Configuration
 		public ?LoggerInterface $logger = null,
 		public ?CacheInterface $cache = null,
 		public ?GeoIpInterface $geoip = null,
-	) {}
+	)
+	{
+	}
 
 	public const STRICTNESS_LEVELS = ['monitor-only', 'normal', 'strict'];
 
 	public static function from_file(string $config_file, ?AdapterInterface $adapter = null): self
 	{
 		$config = SafeConfigLoader::load($config_file, $adapter, 'config_from_file');
-		if ($config === null) {
+		if ($config === null)
+		{
 			$config = SafeMode::settings('');
 		}
 		return self::from_array($config, $adapter);
 	}
 
+	/**
+	 * @param array<string, mixed> $config
+	 */
 	public static function from_array(array $config, ?AdapterInterface $adapter = null): self
 	{
 		// === STEP 0: Normalize partial nested configs with defaults ===
@@ -157,7 +198,8 @@ readonly class Configuration
 		$flat_default = Schema::flatten(self::get_defaults());
 
 		$strictness = $flat_user['strictness'] ?? $flat_default['strictness'] ?? 'normal';
-		if (!in_array($strictness, self::STRICTNESS_LEVELS, true)) {
+		if (!in_array($strictness, self::STRICTNESS_LEVELS, true))
+		{
 			$strictness = $flat_default['strictness'] ?? 'normal';
 		}
 		$flat_overrides = Schema::flatten(self::strictness_overrides($strictness));
@@ -165,11 +207,13 @@ readonly class Configuration
 		$flat = array_merge($flat_default, $flat_overrides, $flat_user);
 
 		$args = [];
-		foreach (Schema::KEY_MAP as $dotted => $mapped) {
-			$property = str_starts_with($mapped, '_collapsible:') ? null : $mapped;
-			if ($property === null) continue;
-			if (!array_key_exists($dotted, $flat)) continue;
-			$args[$property] = self::coerce_for_property($flat[$dotted], $property, $dotted);
+		foreach (Schema::constructor_map() as $dotted => $mapped)
+		{
+			if (!array_key_exists($dotted, $flat))
+			{
+				continue;
+			}
+			$args[$mapped] = self::coerce_for_property($flat[$dotted], $mapped, $dotted);
 		}
 
 		// === Clamping / range validation ===
@@ -178,37 +222,48 @@ readonly class Configuration
 		// httpbl_threat=999 or dns_verification_timeout_ms=10 (which would
 		// cause every DNS lookup to time out) reach the runtime as-is.
 
-			if (isset($args['httpbl_threat'])) {
+			if (isset($args['httpbl_threat']))
+			{
 				$args['httpbl_threat'] = max(0, min(255, (int)$args['httpbl_threat']));
 			}
-			if (isset($args['httpbl_maxage'])) {
+			if (isset($args['httpbl_maxage']))
+			{
 				$args['httpbl_maxage'] = max(0, (int)$args['httpbl_maxage']);
 			}
-			if (isset($args['dns_verification_timeout_ms'])) {
+			if (isset($args['dns_verification_timeout_ms']))
+			{
 				$args['dns_verification_timeout_ms'] = max(50, min(2000, (int)$args['dns_verification_timeout_ms']));
 			}
-			if (isset($args['dns_verification_positive_ttl'])) {
+			if (isset($args['dns_verification_positive_ttl']))
+			{
 				$args['dns_verification_positive_ttl'] = max(3600, (int)$args['dns_verification_positive_ttl']);
 			}
-			if (isset($args['dns_verification_negative_ttl'])) {
+			if (isset($args['dns_verification_negative_ttl']))
+			{
 				$args['dns_verification_negative_ttl'] = max(60, (int)$args['dns_verification_negative_ttl']);
 			}
-			if (isset($args['dynamic_ip_ranges_ttl'])) {
+			if (isset($args['dynamic_ip_ranges_ttl']))
+			{
 				$args['dynamic_ip_ranges_ttl'] = max(3600, (int)$args['dynamic_ip_ranges_ttl']);
 			}
-			if (isset($args['log_retention_max_age_days'])) {
+			if (isset($args['log_retention_max_age_days']))
+			{
 				$args['log_retention_max_age_days'] = max(1, min(3650, (int)$args['log_retention_max_age_days']));
 			}
-			if (isset($args['log_retention_max_rows'])) {
+			if (isset($args['log_retention_max_rows']))
+			{
 				$args['log_retention_max_rows'] = max(0, (int)$args['log_retention_max_rows']);
 			}
-			if (isset($args['log_retention_probability_denominator'])) {
+			if (isset($args['log_retention_probability_denominator']))
+			{
 				$args['log_retention_probability_denominator'] = max(1, (int)$args['log_retention_probability_denominator']);
 			}
-			if (isset($args['log_retention_min_interval_seconds'])) {
+			if (isset($args['log_retention_min_interval_seconds']))
+			{
 				$args['log_retention_min_interval_seconds'] = max(60, (int)$args['log_retention_min_interval_seconds']);
 			}
-			if (isset($args['log_retention_lock_ttl'])) {
+			if (isset($args['log_retention_lock_ttl']))
+			{
 				$args['log_retention_lock_ttl'] = max(60, (int)$args['log_retention_lock_ttl']);
 			}
 
@@ -220,25 +275,18 @@ readonly class Configuration
 				'asset_only_session_threshold',
 				'asset_pattern_threshold',
 			];
-			foreach ($threshold_props as $prop) {
-				if (isset($args[$prop])) {
+			foreach ($threshold_props as $prop)
+			{
+				if (isset($args[$prop]))
+				{
 					$args[$prop] = max(1, (int)$args[$prop]);
 				}
 			}
 
-			// Rate limits: nested buckets need clamping too
-			if (isset($args['rate_limits']) && is_array($args['rate_limits'])) {
-				foreach (['global', 'per_minute', 'post', 'login'] as $bucket) {
-					if (isset($args['rate_limits'][$bucket])) {
-						if (isset($args['rate_limits'][$bucket]['requests'])) {
-							$args['rate_limits'][$bucket]['requests'] = max(1, (int)$args['rate_limits'][$bucket]['requests']);
-						}
-						if (isset($args['rate_limits'][$bucket]['window'])) {
-							$args['rate_limits'][$bucket]['window'] = max(1, (int)$args['rate_limits'][$bucket]['window']);
-						}
-					}
-				}
-			}
+			// Rate limits: the nested buckets are clamped inside
+			// normalize_rate_limits(), which runs during the collapse step
+			// below. Clamping them here would be a no-op — $args['rate_limits']
+			// does not exist yet at this point.
 
 			// Force the validated strictness (user-provided invalid values
 			// were caught earlier, but $args['strictness'] got populated from
@@ -246,56 +294,74 @@ readonly class Configuration
 			$args['strictness'] = $strictness;
 
 		// === rate_limits: collapse nested buckets ===
-		if (array_key_exists('rate_limits', $config) && is_array($config['rate_limits'])) {
+		if (array_key_exists('rate_limits', $config) && is_array($config['rate_limits']))
+		{
 			$args['rate_limits'] = self::normalize_rate_limits($config['rate_limits']);
-		} else {
+		}
+		else
+		{
 			$rl = [];
-			foreach ($flat as $k => $v) {
-				if (str_starts_with($k, 'rate_limits.')) {
+			foreach ($flat as $k => $v)
+			{
+				if (str_starts_with($k, 'rate_limits.'))
+				{
 					$tail = substr($k, strlen('rate_limits.'));
-					if ($tail !== 'enabled') {
+					if ($tail !== 'enabled')
+					{
 						$rl[$tail] = $v;
 					}
 				}
 			}
-			if (!empty($rl)) {
+			if (!empty($rl))
+			{
 				$args['rate_limits'] = self::normalize_rate_limits($rl);
 			}
 		}
 
 		// === bot_categories: collapse into 4 separate array properties ===
-		foreach (['blocked', 'challenge', 'log_only', 'allowed'] as $cat) {
+		foreach (['blocked', 'challenge', 'log_only', 'allowed'] as $cat)
+		{
 			$key = "bot_categories.$cat";
-			if (array_key_exists($key, $flat)) {
-				$args["{$cat}_bot_categories"] = self::ensure_array($flat[$key]);
+			if (array_key_exists($key, $flat))
+			{
+				$args["{$cat}_bot_categories"] = self::ensure_string_list($flat[$key]);
 			}
 		}
-		if (isset($config['bot_categories']) && is_array($config['bot_categories'])) {
-			foreach (['blocked', 'challenge', 'log_only', 'allowed'] as $cat) {
-				if (isset($config['bot_categories'][$cat])) {
-					$args["{$cat}_bot_categories"] = self::ensure_array($config['bot_categories'][$cat]);
+		if (isset($config['bot_categories']) && is_array($config['bot_categories']))
+		{
+			foreach (['blocked', 'challenge', 'log_only', 'allowed'] as $cat)
+			{
+				if (isset($config['bot_categories'][$cat]))
+				{
+					$args["{$cat}_bot_categories"] = self::ensure_string_list($config['bot_categories'][$cat]);
 				}
 			}
 		}
 
 		// === geoip.blocked_countries / blocked_asns: collapse ===
-		if (isset($config['geoip']) && is_array($config['geoip'])) {
-			if (isset($config['geoip']['blocked_countries'])) {
-				$args['blocked_countries'] = self::ensure_array($config['geoip']['blocked_countries']);
+		if (isset($config['geoip']) && is_array($config['geoip']))
+		{
+			if (isset($config['geoip']['blocked_countries']))
+			{
+				$args['blocked_countries'] = self::ensure_string_list($config['geoip']['blocked_countries']);
 			}
-			if (isset($config['geoip']['blocked_asns'])) {
-				$args['blocked_asns'] = self::ensure_array($config['geoip']['blocked_asns']);
+			if (isset($config['geoip']['blocked_asns']))
+			{
+				$args['blocked_asns'] = self::ensure_string_list($config['geoip']['blocked_asns']);
 			}
 		}
-		if (array_key_exists('geoip.blocked_countries', $flat)) {
-			$args['blocked_countries'] = self::ensure_array($flat['geoip.blocked_countries']);
+		if (array_key_exists('geoip.blocked_countries', $flat))
+		{
+			$args['blocked_countries'] = self::ensure_string_list($flat['geoip.blocked_countries']);
 		}
-		if (array_key_exists('geoip.blocked_asns', $flat)) {
-			$args['blocked_asns'] = self::ensure_array($flat['geoip.blocked_asns']);
+		if (array_key_exists('geoip.blocked_asns', $flat))
+		{
+			$args['blocked_asns'] = self::ensure_string_list($flat['geoip.blocked_asns']);
 		}
 
 		// Record unknown keys
-		foreach (Schema::unknown_keys($flat_user) as $dotted) {
+		foreach (Schema::unknown_keys($flat_user) as $dotted)
+		{
 			Diagnostics::record_unknown_key($dotted, $flat_user[$dotted] ?? null);
 		}
 
@@ -395,6 +461,10 @@ readonly class Configuration
 			// Body scan
 			'body_scan_skip_fields',
 
+			// Download endpoint
+			'safe_download_path_prefixes',
+			'safe_download_handler_suffixes',
+
 			// DNS verification / dynamic IP ranges
 			'dynamic_ip_ranges_feeds',
 
@@ -480,12 +550,15 @@ readonly class Configuration
 			'challenge_site_key',
 			'challenge_secret_key',
 			'geoip_database_path',
+			'safe_download_handler_query_param',
 		];
 
 		// === ARRAY HANDLING ===
-		if (is_array($value)) {
+		if (is_array($value))
+		{
 			// Known array property: pass through unchanged
-			if (in_array($property, $array_props, true)) {
+			if (in_array($property, $array_props, true))
+			{
 				return $value;
 			}
 
@@ -511,8 +584,10 @@ readonly class Configuration
 				);
 
 			// Try to extract a sensible scalar from the array
-			if ($value === []) {
-				return match (true) {
+			if ($value === [])
+			{
+				return match (true)
+				{
 					in_array($property, $bool_props, true)   => false,
 					in_array($property, $int_props, true)	=> 0,
 					in_array($property, $float_props, true)  => 0.0,
@@ -526,21 +601,27 @@ readonly class Configuration
 		}
 
 		// === BOOL HANDLING ===
-		if (in_array($property, $bool_props, true)) {
+		if (in_array($property, $bool_props, true))
+		{
 			// Accept: bool, int (0/1), string ("true"/"false"/"1"/"0"/"yes"/"no"/"on"/"off"),
 			// null (→ false)
-			if ($value === null) {
+			if ($value === null)
+			{
 				return false;
 			}
-			if (is_bool($value)) {
+			if (is_bool($value))
+			{
 				return $value;
 			}
-			if (is_int($value) || is_float($value)) {
+			if (is_int($value) || is_float($value))
+			{
 				return (bool)$value;
 			}
-			if (is_string($value)) {
+			if (is_string($value))
+			{
 				$normalized = strtolower(trim($value));
-				return match ($normalized) {
+				return match ($normalized)
+				{
 					'true', '1', 'yes', 'on', 'enabled'  => true,
 					'false', '0', 'no', 'off', 'disabled', '' => false,
 					default => self::warn_coercion_and_return(
@@ -565,22 +646,29 @@ readonly class Configuration
 		}
 
 		// === INT HANDLING ===
-		if (in_array($property, $int_props, true)) {
-			if ($value === null || $value === '') {
+		if (in_array($property, $int_props, true))
+		{
+			if ($value === null || $value === '')
+			{
 				return 0;
 			}
-			if (is_int($value)) {
+			if (is_int($value))
+			{
 				return $value;
 			}
-			if (is_bool($value)) {
+			if (is_bool($value))
+			{
 				return $value ? 1 : 0;
 			}
-			if (is_float($value)) {
+			if (is_float($value))
+			{
 				return (int)$value;
 			}
-			if (is_string($value)) {
+			if (is_string($value))
+			{
 				// Numeric strings like "60" or "1000"
-				if (is_numeric($value)) {
+				if (is_numeric($value))
+				{
 					return (int)$value;
 				}
 				return self::warn_coercion_and_return(
@@ -603,18 +691,24 @@ readonly class Configuration
 		}
 
 		// === FLOAT HANDLING ===
-		if (in_array($property, $float_props, true)) {
-			if ($value === null || $value === '') {
+		if (in_array($property, $float_props, true))
+		{
+			if ($value === null || $value === '')
+			{
 				return 0.0;
 			}
-			if (is_float($value)) {
+			if (is_float($value))
+			{
 				return $value;
 			}
-			if (is_int($value) || is_bool($value)) {
+			if (is_int($value) || is_bool($value))
+			{
 				return (float)$value;
 			}
-			if (is_string($value)) {
-				if (is_numeric($value)) {
+			if (is_string($value))
+			{
+				if (is_numeric($value))
+				{
 					return (float)$value;
 				}
 				return self::warn_coercion_and_return(
@@ -644,17 +738,22 @@ readonly class Configuration
 	static $int_or_float_props = [
 		'on_demand_ip_refresh_feed_timeout_seconds',
 	];
-	if (in_array($property, $int_or_float_props, true)) {
-		if ($value === null || $value === '') {
+	if (in_array($property, $int_or_float_props, true))
+	{
+		if ($value === null || $value === '')
+		{
 			return 0.0;
 		}
-		if (is_int($value) || is_float($value)) {
+		if (is_int($value) || is_float($value))
+		{
 			return $value;
 		}
-		if (is_bool($value)) {
+		if (is_bool($value))
+		{
 			return $value ? 1.0 : 0.0;
 		}
-		if (is_string($value) && is_numeric($value)) {
+		if (is_string($value) && is_numeric($value))
+		{
 			return (float)$value;
 		}
 		return self::warn_coercion_and_return(
@@ -668,14 +767,18 @@ readonly class Configuration
 	}
 
 		// === STRING HANDLING ===
-		if (in_array($property, $string_props, true)) {
-			if ($value === null) {
+		if (in_array($property, $string_props, true))
+		{
+			if ($value === null)
+			{
 				return '';
 			}
-			if (is_string($value)) {
+			if (is_string($value))
+			{
 				return $value;
 			}
-			if (is_bool($value) || is_int($value) || is_float($value)) {
+			if (is_bool($value) || is_int($value) || is_float($value))
+			{
 				// Numeric/boolean → string (e.g., "1" → "1")
 				return (string)$value;
 			}
@@ -715,13 +818,18 @@ readonly class Configuration
 		string $dotted,
 		string $actual_type,
 		string $expected_type,
-		): void {
+		): void
+		{
 			static $warned = [];
 			$key = "coercion:{$property}";
-			if (isset($warned[$key])) return;
+			if (isset($warned[$key]))
+			{
+				return;
+			}
 			$warned[$key] = true;
 
-			try {
+			try
+			{
 				ErrorReporter::warning(
 					null,
 					'Configuration: type coercion applied',
@@ -737,7 +845,9 @@ readonly class Configuration
 								],
 								"config_coercion_{$property}"
 								);
-			} catch (\Throwable $e) {
+			}
+			catch (\Throwable $e)
+			{
 				// ErrorReporter failure must not break config parsing
 			}
 	}
@@ -753,18 +863,22 @@ readonly class Configuration
 		string $expected_type,
 		mixed $actual_value,
 		mixed $fallback,
-		): mixed {
+		): mixed
+		{
 			// Truncate long values for log readability
 			$display_value = is_scalar($actual_value) ? (string)$actual_value : get_debug_type($actual_value);
-			if (strlen($display_value) > 100) {
+			if (strlen($display_value) > 100)
+			{
 				$display_value = substr($display_value, 0, 100) . '...';
 			}
 
 			static $warned = [];
 			$key = "coercion:{$property}";
-			if (!isset($warned[$key])) {
+			if (!isset($warned[$key]))
+			{
 				$warned[$key] = true;
-				try {
+				try
+				{
 					ErrorReporter::warning(
 						null,
 						'Configuration: type coercion applied',
@@ -779,7 +893,9 @@ readonly class Configuration
 							],
 							"config_coercion_{$property}"
 							);
-				} catch (\Throwable $e) {
+				}
+				catch (\Throwable $e)
+				{
 					// ignore
 				}
 			}
@@ -794,10 +910,14 @@ readonly class Configuration
 	{
 		static $warned = [];
 		$key = "unknown:{$property}";
-		if (isset($warned[$key])) return;
+		if (isset($warned[$key]))
+		{
+			return;
+		}
 		$warned[$key] = true;
 
-		try {
+		try
+		{
 			ErrorReporter::error(
 				null,
 				'Configuration: property not in any allow-list',
@@ -810,14 +930,20 @@ readonly class Configuration
 						],
 						"config_unknown_property_{$property}"
 						);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// ignore
 		}
 	}
 
+	/**
+	 * @return array<string, mixed>
+	 */
 	public static function strictness_overrides(?string $strictness = null): array
 	{
-		return match ($strictness ?? 'normal') {
+		return match ($strictness ?? 'normal')
+		{
 
 			'monitor-only' => [
 				'dns_verification' => [
@@ -919,6 +1045,9 @@ readonly class Configuration
 		};
 	}
 
+	/**
+	 * @return array<string, mixed>
+	 */
 	public static function get_defaults(): array
 	{
 		return [
@@ -983,6 +1112,10 @@ readonly class Configuration
 			'performance' => [
 				'skip_extensions' => self::default_skip_extensions(),
 				'skip_paths' => self::default_skip_paths(),
+
+				'safe_download_path_prefixes' => self::default_safe_download_path_prefixes(),
+				'safe_download_handler_suffixes' => self::default_safe_download_handler_suffixes(),
+				'safe_download_handler_query_param' => 'get',
 			],
 			'body_scan_skip_fields' => [
 				'body', 'comment', 'content', 'text', 'message', 'description',
@@ -1044,9 +1177,18 @@ readonly class Configuration
 		];
 	}
 
-	public function get_strictness(): string { return $this->strictness; }
-	public function get_preset(): string	 { return $this->preset; }
+	public function get_strictness(): string
+	{
+		return $this->strictness;
+	}
+	public function get_preset(): string
+	{
+		return $this->preset;
+	}
 
+	/**
+	 * @return array<string, mixed>
+	 */
 	public function to_array(): array
 	{
 		return [
@@ -1116,6 +1258,9 @@ readonly class Configuration
 			'performance' => [
 				'skip_extensions' => $this->skip_static_extensions,
 				'skip_paths' => $this->skip_static_paths,
+				'safe_download_path_prefixes'  => $this->safe_download_path_prefixes,
+				'safe_download_handler_suffixes'    => $this->safe_download_handler_suffixes,
+				'safe_download_handler_query_param' => $this->safe_download_handler_query_param,
 			],
 			'body_scan_skip_fields' => $this->body_scan_skip_fields,
 
@@ -1173,6 +1318,41 @@ readonly class Configuration
 	}
 
 	/**
+	 * Merge two configuration arrays, with the second taking precedence.
+	 *
+	 * Nested associative arrays are merged recursively so an operator
+	 * can override a single sub-key. Lists are replaced wholesale —
+	 * an operator-supplied list replaces the default one instead of
+	 * appending to it.
+	 *
+	 * @param array<string, mixed> $base
+	 * @param array<string, mixed> $overrides
+	 * @return array<string, mixed>
+	 */
+	public static function merge_arrays(array $base, array $overrides): array
+	{
+		$out = $base;
+
+		foreach ($overrides as $key => $value)
+		{
+			$existing = $out[$key] ?? null;
+
+			if (is_array($value)
+				&& is_array($existing)
+				&& !array_is_list($value)
+				&& !array_is_list($existing))
+				{
+				$out[$key] = self::merge_arrays($existing, $value);
+				continue;
+			}
+
+			$out[$key] = $value;
+		}
+
+		return $out;
+	}
+
+	/**
 	 * Normalize partial nested configs by merging with defaults.
 	 *
 	 * Established convention: bb_config.php only sets values that differ
@@ -1215,19 +1395,23 @@ readonly class Configuration
 	{
 		$defaults = self::get_defaults();
 
-		foreach ($defaults as $key => $default_value) {
+		foreach ($defaults as $key => $default_value)
+		{
 			// Only consider keys that exist in user config
-			if (!array_key_exists($key, $config)) {
+			if (!array_key_exists($key, $config))
+			{
 				continue;
 			}
 
 			// Only merge associative arrays (not lists, not scalars).
 			// is_list() returns true for sequential int-keyed arrays.
-			if (!is_array($default_value) || !is_array($config[$key])) {
+			if (!is_array($default_value) || !is_array($config[$key]))
+			{
 				continue;
 			}
 
-			if (array_is_list($default_value) || array_is_list($config[$key])) {
+			if (array_is_list($default_value) || array_is_list($config[$key]))
+			{
 				// Both must be associative arrays to merge safely
 				continue;
 			}
@@ -1246,15 +1430,57 @@ readonly class Configuration
 		return $config;
 	}
 
+	/**
+	 * @param array<string, mixed> $default
+	 * @return array<mixed>
+	 */
 	private static function ensure_array(mixed $value, array $default = []): array
 	{
-		if (is_array($value)) return $value;
-		if (is_string($value) && $value !== '') {
-			return preg_split('/\s*,\s*/', $value);
+		if (is_array($value))
+		{
+			return $value;
+		}
+		if (is_string($value) && $value !== '')
+		{
+			$parts = preg_split('/\s*,\s*/', $value);
+			return $parts === false ? [] : $parts;
 		}
 		return $default;
 	}
 
+	/**
+	 * Coerce a value into a list of strings.
+	 *
+	 * Scalars are stringified; arrays are filtered down to their scalar
+	 * members. Used for the list-typed constructor properties (bot
+	 * categories, blocked countries, blocked ASNs).
+	 *
+	 * @return list<string>
+	 */
+	private static function ensure_string_list(mixed $value): array
+	{
+		$list = self::ensure_array($value);
+		$out = [];
+
+		foreach ($list as $item)
+		{
+			if (is_string($item))
+			{
+				$out[] = $item;
+			}
+			elseif (is_int($item) || is_float($item))
+			{
+				$out[] = (string) $item;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * @param array<string, mixed> $limits
+	 * @return array<string, mixed>
+	 */
 	private static function normalize_rate_limits(array $limits): array
 	{
 		$defaults = [
@@ -1263,20 +1489,27 @@ readonly class Configuration
 			'post'	   => ['requests' => 30,   'window' => 3600],
 			'login'	  => ['requests' => 10,   'window' => 900],
 		];
-		if (isset($limits['enabled']) && count($limits) === 1) {
+		if (isset($limits['enabled']) && count($limits) === 1)
+		{
 			return ['enabled' => true] + $defaults;
 		}
-		foreach ($defaults as $name => $limit) {
-			if (!isset($limits[$name])) {
+		foreach ($defaults as $name => $limit)
+		{
+			if (!isset($limits[$name]))
+			{
 				$limits[$name] = $limit;
-			} elseif (is_array($limits[$name])) {
+			}
+			elseif (is_array($limits[$name]))
+			{
 				$limits[$name] = array_merge($limit, $limits[$name]);
 
 				// === CLAMPING (moved here so it's guaranteed to run) ===
-				if (isset($limits[$name]['requests'])) {
+				if (isset($limits[$name]['requests']))
+				{
 					$limits[$name]['requests'] = max(1, (int)$limits[$name]['requests']);
 				}
-				if (isset($limits[$name]['window'])) {
+				if (isset($limits[$name]['window']))
+				{
 					$limits[$name]['window'] = max(1, (int)$limits[$name]['window']);
 				}
 			}
@@ -1284,13 +1517,56 @@ readonly class Configuration
 		return ['enabled' => $limits['enabled'] ?? true] + $limits;
 	}
 
+	/**
+	 * @return list<string>
+	 */
 	private static function default_skip_extensions(): array
 	{
 		return ['css','js','png','jpg','jpeg','gif','ico','svg','woff','woff2','ttf','eot','webp','avif','map','txt'];
 	}
 
+	/**
+	 * @return list<string>
+	 */
 	private static function default_skip_paths(): array
 	{
 		return ['/static/','/assets/','/media/','/images/','/css/','/js/','/fonts/','/dist/','/build/','/vendor/','/node_modules/'];
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private static function default_safe_download_path_prefixes(): array
+	{
+		return [
+			// WackoWiki static download archive. Path is RELATIVE to the
+			// application root because WackoWiki can be installed at any
+			// subfolder. The CMS prefix (e.g., /doc/, /wiki/) is stripped
+			// by the application before serving — BB sees /file/global/...
+			// regardless of where the app is mounted.
+			//
+			// Operators with non-WackoWiki installations can override.
+			// Set to [] to disable the static-path exemption entirely.
+			'/file/',
+		];
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private static function default_safe_download_handler_suffixes(): array
+	{
+		return [
+			// Common CMS download handler naming conventions. Operators
+			// should override for their stack:
+			//
+			//   WackoWiki: '_file'      (e.g., /Download/_file?get=...)
+			//   WordPress: 'download'   (e.g., /?download=... via rewrite)
+			//   Drupal:    'system/files' (e.g., /system/files?file=...)
+			//
+			// Default to '_file' because that's the most common pattern
+			// BB is used with. Empty array disables the handler exemption.
+			'_file',
+		];
 	}
 }

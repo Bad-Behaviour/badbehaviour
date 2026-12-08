@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BadBehaviour\Adapter;
 
 use BadBehaviour\Core\Interfaces\AdapterInterface;
@@ -10,14 +12,26 @@ use BadBehaviour\Configuration;
 use BadBehaviour\Util\ErrorReporter;
 use BadBehaviour\Util\SafeConfigLoader;
 use BadBehaviour\Util\SafeMode;
+use BadBehaviour\Util\Log;
+use BadBehaviour\Util\Whitelist;
 
-if (!defined('CACHE_DIR')) {
+if (!defined('CACHE_DIR'))
+{
 	define('CACHE_DIR', sys_get_temp_dir() . '/badbehaviour_cache');
 }
 
 class WackoWikiAdapter implements AdapterInterface, CacheInterface
 {
-	private $db;
+	/**
+	 * The wiki database object.
+	 *
+	 * Stored as `object` because WackoWiki exposes its own database
+	 * wrapper; the PHPDoc narrows it to the documented contract.
+	 *
+	 * @var WackoWikiDatabaseInterface
+	 */
+	private object $db;
+
 	private string $cache_dir;
 	private bool $safe_mode = false;
 	private bool $config_loaded = false;
@@ -31,7 +45,10 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 	 */
 	private ?\BadBehaviour\Configuration $configuration = null;
 
-	public function __construct($db)
+	/**
+	 * @param WackoWikiDatabaseInterface $db The wiki database object
+	 */
+	public function __construct(object $db)
 	{
 		$this->db = $db;
 		$this->cache_dir = CACHE_DIR . '/bad_behaviour/';
@@ -77,11 +94,12 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 		//
 		// Falls back to file loading only when no Configuration object
 		// has been injected (legacy behavior for backward compatibility).
-		if ($this->configuration !== null) {
+		if ($this->configuration !== null)
+		{
 			$config = $this->configuration->to_array();
 
 			// INJECT adapter-specific setting that must NOT come from config
-			$prefix = $this->db->table_prefix ?? '';
+			$prefix = $this->db->table_prefix;
 			$config['log_table'] = $prefix . 'bad_behaviour';
 
 			return $config;
@@ -90,14 +108,16 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 		// Legacy fallback: load from file (CONFIG_DIR/bb_config.php)
 		$file = $this->production_config_path();
 
-		if ($file !== null) {
+		if ($file !== null)
+		{
 			$config = SafeConfigLoader::load($file, $this, 'bb_config_load');
-			if ($config !== null) {
+			if ($config !== null)
+			{
 				$this->safe_mode = false;
 				$this->config_loaded = true;
 
 				// INJECT adapter-specific setting that must NOT come from config
-				$prefix = $this->db->table_prefix ?? '';
+				$prefix = $this->db->table_prefix;
 				$config['log_table'] = $prefix . 'bad_behaviour';
 
 				return $config;
@@ -179,10 +199,12 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 	private function production_config_path(): ?string
 	{
 		// === 1. Explicit override (recommended for production) ===
-		if (defined('BB_CONFIG_FILE')) {
+		if (defined('BB_CONFIG_FILE'))
+		{
 			$candidate = BB_CONFIG_FILE;
 
-			if (!is_string($candidate) || $candidate === '') {
+			if (!is_string($candidate) || $candidate === '')
+			{
 				ErrorReporter::warning($this,
 					'WackoWikiAdapter: BB_CONFIG_FILE defined but empty or non-string; '
 					. 'cannot locate bb_config.php',
@@ -193,7 +215,9 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 					],
 					'bb_wacko_bb_config_file_empty'
 					);
-			} elseif (!file_exists($candidate)) {
+			}
+			elseif (!file_exists($candidate))
+			{
 				ErrorReporter::warning($this,
 					'WackoWikiAdapter: BB_CONFIG_FILE defined but file does not exist',
 					[
@@ -203,7 +227,9 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 					],
 					'bb_wacko_bb_config_file_missing'
 					);
-			} else {
+			}
+			else
+			{
 				return $candidate;
 			}
 
@@ -218,13 +244,15 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 		// correctly under PHP-FPM (CWD ≠ application root). Validate the
 		// result before trusting it; if it points at a non-existent file,
 		// warn loudly and fall through to the next branch.
-		if (defined('CONFIG_DIR')) {
+		if (defined('CONFIG_DIR'))
+		{
 			$config_dir = CONFIG_DIR;
 
 			// Guard against empty or non-string values — defensive against
 			// future WackoWiki changes that might accidentally unset the
 			// constant or assign it a non-string.
-			if (!is_string($config_dir) || $config_dir === '') {
+			if (!is_string($config_dir) || $config_dir === '')
+			{
 				ErrorReporter::warning($this,
 					'WackoWikiAdapter: CONFIG_DIR defined but empty or non-string',
 					[
@@ -235,10 +263,13 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 					],
 					'bb_wacko_config_dir_empty'
 					);
-			} else {
+			}
+			else
+			{
 				$candidate = $config_dir . '/bb_config.php';
 
-				if (file_exists($candidate)) {
+				if (file_exists($candidate))
+				{
 					return $candidate;
 				}
 
@@ -274,7 +305,8 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 		// so operators know to set the explicit override for cleaner
 		// resolution.
 		$cwd_candidate = 'config/bb_config.php';
-		if (file_exists($cwd_candidate)) {
+		if (file_exists($cwd_candidate))
+		{
 			ErrorReporter::warning($this,
 				'WackoWikiAdapter: resolving bb_config.php via CWD-relative path; '
 				. 'production deployments should define BB_CONFIG_FILE',
@@ -306,9 +338,12 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 	 * Returns the shared safe-mode baseline with the WackoWiki-specific
 	 * log_table (prefixed by the wiki's table prefix).
 	 */
+	/**
+	 * @return array<string, mixed>
+	 */
 	private function safe_mode_settings(): array
 	{
-		$prefix = $this->db->table_prefix ?? '';
+		$prefix = $this->db->table_prefix;
 		return SafeMode::settings($prefix . 'bad_behaviour');
 	}
 
@@ -320,33 +355,23 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 	{
 		$file = defined('CONFIG_DIR') ? CONFIG_DIR . '/bb_whitelist.conf' : 'config/bb_whitelist.conf';
 
-		if (!file_exists($file)) {
-			return [
-				'ip' => [],
-				'useragent' => [],
-				'url' => [],
-				'asn' => [],
-				'country' => [],
-			];
+		if (!file_exists($file))
+		{
+			return Whitelist::empty();
 		}
 
 		// Whitelist stays INI (flat, simple, human-editable)
-		$parsed = @parse_ini_file($file, true, INI_SCANNER_TYPED);
-		if ($parsed === false) {
+		$whitelist = Whitelist::from_ini_file($file);
+
+		if ($whitelist === Whitelist::empty())
+		{
 			ErrorReporter::warning($this, 'BadBehaviour whitelist parse error', [
 				'path' => $file,
 				'hint' => 'Check bb_whitelist.conf for syntax errors',
 			], 'bb_whitelist_parse');
-			return [
-				'ip' => [],
-				'useragent' => [],
-				'url' => [],
-				'asn' => [],
-				'country' => [],
-			];
 		}
 
-		return $parsed;
+		return $whitelist;
 	}
 
 	/**
@@ -369,9 +394,12 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 
 	public function get_email(): string
 	{
-		try {
-			return $this->db->abuse_email ?? 'admin@example.com';
-		} catch (\Throwable $e) {
+		try
+		{
+			return $this->db->abuse_email;
+		}
+		catch (\Throwable $e)
+		{
 			return 'admin@example.com';
 		}
 	}
@@ -390,7 +418,8 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 		$name = $table_name;
 		$sqlite = $this->db->is_sqlite;
 
-		if ($sqlite) {
+		if ($sqlite)
+		{
 			return [
 				// BB 3.0 schema — see docs/CONFIGURATION.md for the full rationale.
 				// Notable changes vs the 3.0 pre-release:
@@ -439,7 +468,8 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 				"CREATE INDEX IF NOT EXISTS \"idx_{$name}_check\" ON \"{$name}\" (\"check\");",
 				];
 		}
-		else {
+		else
+		{
 			return [
 				// BB 3.0 schema — see docs/CONFIGURATION.md for the full rationale.
 				// Notable changes vs the 3.0 pre-release:
@@ -496,13 +526,16 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 	public function probe_log_table(string $table_name): array
 	{
 		$safe = preg_replace('/[^a-zA-Z0-9_]/', '', $table_name);
-		if ($safe === '' || $safe === null) {
+		if ($safe === '' || $safe === null)
+		{
 			return ['newest' => null, 'total' => 0, 'error' => 'invalid_table_name'];
 		}
 
-		try {
+		try
+		{
 			$result = $this->db->ll_query("SELECT MAX(`date`) AS newest, COUNT(*) AS total FROM `{$safe}`");
-			if (!$result) {
+			if (!$result)
+			{
 				return ['newest' => null, 'total' => 0, 'error' => null];
 			}
 			$row = $this->db->fetch_assoc($result) ?: ['newest' => null, 'total' => 0];
@@ -511,7 +544,9 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 				'total'  => (int)($row['total'] ?? 0),
 				'error'  => null,
 			];
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return [
 				'newest' => null,
 				'total'  => 0,
@@ -553,7 +588,7 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 		// Resolve + sanitize table name from current settings. Falls back to the
 		// adapter's default if settings haven't loaded (e.g. early bootstrap).
 		$settings = $this->get_settings();
-		$table = $settings['log_table'] ?? (($this->db->table_prefix ?? '') . 'bad_behaviour');
+		$table = $settings['log_table'] ?? (($this->db->table_prefix) . 'bad_behaviour');
 
 		$safe = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
 		if ($safe === '' || $safe === null)
@@ -791,11 +826,26 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 		$file = defined('CONFIG_DIR') ? CONFIG_DIR . '/bb_whitelist.conf' : 'config/bb_whitelist.conf';
 
 		$content = '';
-		foreach (($existing['useragent'] ?? []) as $ua) $content .= "[useragent]\nwhitelist = \"" . $ua . "\"\n\n";
-		foreach (($existing['url'] ?? []) as $url)     $content .= "[url]\nwhitelist = \"" . $url . "\"\n\n";
-		foreach (($existing['asn'] ?? []) as $asn)     $content .= "[asn]\nwhitelist = \"" . $asn . "\"\n\n";
-		foreach (($existing['country'] ?? []) as $c)   $content .= "[country]\nwhitelist = \"" . $c . "\"\n\n";
-		foreach ($new_ips as $ip)                       $content .= "[ip]\nwhitelist = \"" . $ip . "\"\n\n";
+		foreach (($existing['useragent'] ?? []) as $ua)
+		{
+			$content .= "[useragent]\nwhitelist = \"" . $ua . "\"\n\n";
+		}
+		foreach (($existing['url'] ?? []) as $url)
+		{
+			$content .= "[url]\nwhitelist = \"" . $url . "\"\n\n";
+		}
+		foreach (($existing['asn'] ?? []) as $asn)
+		{
+			$content .= "[asn]\nwhitelist = \"" . $asn . "\"\n\n";
+		}
+		foreach (($existing['country'] ?? []) as $c)
+		{
+			$content .= "[country]\nwhitelist = \"" . $c . "\"\n\n";
+		}
+		foreach ($new_ips as $ip)
+		{
+			$content .= "[ip]\nwhitelist = \"" . $ip . "\"\n\n";
+		}
 
 		$bytes = @file_put_contents($file, $content);
 		if ($bytes === false)
@@ -816,7 +866,8 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 	 * The cap at 1000 prevents runaway IN-lists. mark_all currently selects at
 	 * most one page (100 rows default), so 1000 is generous headroom.
 	 *
-	 * @return int[]
+	 * @param array<int|string> $log_ids
+	 * @return list<int>
 	 */
 	private function sanitize_log_ids(array $log_ids): array
 	{
@@ -848,7 +899,10 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 	private function resolve_log_table(): ?string
 	{
 		$settings = $this->get_settings();
-		$table = $settings['log_table'] ?? (($this->db->table_prefix ?? '') . 'bad_behaviour');
+		$configured = $settings['log_table'] ?? null;
+		$table = is_string($configured) && $configured !== ''
+			? $configured
+			: ($this->db->table_prefix . 'bad_behaviour');
 
 		$safe = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
 		return ($safe === '' || $safe === null) ? null : $safe;
@@ -858,13 +912,15 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 	{
 		// CRITICAL: never let logging failures crash the request.
 		// Wrap the entire body in try/catch so the response always succeeds.
-		try {
+		try
+		{
 			$settings = $this->get_settings();
-			if (empty($settings['logging'])) {
+			if (empty($settings['logging']))
+			{
 				return;
 			}
 
-			$table = $settings['log_table'] ?? (($this->db->table_prefix ?? '') . 'bad_behaviour');
+			$table = $settings['log_table'] ?? (($this->db->table_prefix) . 'bad_behaviour');
 
 			$q = $this->db->q(...);
 
@@ -883,14 +939,17 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 
 			// Build raw headers string WITHOUT individual quoting
 			$headers = "$method $uri $protocol\n";
-			foreach ($package->headers_mixed as $h => $v) {
+			foreach ($package->headers_mixed as $h => $v)
+			{
 				$headers .= "$h: $v\n";
 			}
 			$headers = $q($headers);
 
 			$request_entity = '';
-			if (in_array($method, ['POST', 'PUT', 'PATCH'], true)) {
-				foreach ($package->request_entity as $k => $v) {
+			if (in_array($method, ['POST', 'PUT', 'PATCH'], true))
+			{
+				foreach ($package->request_entity as $k => $v)
+				{
 					$request_entity .= "$k: $v\n";
 				}
 			}
@@ -919,7 +978,9 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 				        $enforcement,$original_code)";
 
 			$this->db->ll_query($sql);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// Never propagate — logging must not crash the user's response.
 			ErrorReporter::error($this, 'log_request failed', [
 				'error' => $e->getMessage(),
@@ -929,11 +990,14 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 		}
 	}
 
-	public function query(string $sql)
+	public function query(string $sql): bool
 	{
-		try {
+		try
+		{
 			return $this->db->ll_query($sql);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::error($this, 'BadBehaviour query failed', [
 				'sql_preview' => substr($sql, 0, 200),
 				'error' => $e->getMessage(),
@@ -948,9 +1012,11 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 		string $mode,
 		int $chunk_size,
 		int $max_rows
-		): ?string {
+		): ?string
+		{
 
-		if ($mode === 'rows') {
+		if ($mode === 'rows')
+		{
 			// Keep newest N rows; delete the rest.
 			//
 			// SQLite supports `DELETE ... ORDER BY ... LIMIT N` natively.
@@ -995,51 +1061,83 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 		return $this->cache_dir . md5($key) . '.json';
 	}
 
+	/**
+	 * Read and decode a JSON cache file.
+	 *
+	 * @return array<mixed>|null Null when the file is missing, unreadable or malformed.
+	 */
+	private function read_json_file(string $file): ?array
+	{
+		$raw = @file_get_contents($file);
+		if (!is_string($raw) || $raw === '')
+		{
+			return null;
+		}
+
+		$decoded = json_decode($raw, true);
+
+		return is_array($decoded) ? $decoded : null;
+	}
+
 	public function get(string $key): mixed
 	{
-		try {
+		try
+		{
 			$file = $this->cache_file($key);
-			if (!file_exists($file)) return null;
-			$data = json_decode(@file_get_contents($file), true);
+			if (!file_exists($file))
+			{
+				return null;
+			}
+			$data = $this->read_json_file($file);
 			return $data['value'] ?? null;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return null;
 		}
 	}
 
 	public function set(string $key, mixed $value, int $ttl): bool
 	{
-		try {
+		try
+		{
 			$file = $this->cache_file($key);
 			$data = ['value' => $value, 'expires' => time() + $ttl];
 			return @file_put_contents($file, json_encode($data), LOCK_EX) !== false;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return false;
 		}
 	}
 
 	public function delete(string $key): bool
 	{
-		try {
+		try
+		{
 			$file = $this->cache_file($key);
 			return @unlink($file);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return false;
 		}
 	}
 
 	public function increment_counter(string $key, int $window): int
 	{
-		try {
+		try
+		{
 			$file = $this->cache_file("counter:$key");
 			$now = time();
 			$window_start = $now - $window;
 
 			$data = ['count' => 0, 'window' => $window_start];
-			if (file_exists($file)) {
-				$json = @file_get_contents($file);
-				$decoded = $json ? json_decode($json, true) : null;
-				if ($decoded && ($decoded['window'] ?? 0) >= $window_start) {
+			if (file_exists($file))
+			{
+				$decoded = $this->read_json_file($file);
+				if ($decoded && ($decoded['window'] ?? 0) >= $window_start)
+				{
 					$data = $decoded;
 				}
 			}
@@ -1047,71 +1145,98 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 			$data['count']++;
 			@file_put_contents($file, json_encode($data), LOCK_EX);
 			return $data['count'];
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return 0;
 		}
 	}
 
 	public function get_counter(string $key): int
 	{
-		try {
+		try
+		{
 			$file = $this->cache_file("counter:$key");
-			if (!file_exists($file)) return 0;
-			$data = json_decode(@file_get_contents($file), true);
-			return $data['count'] ?? 0;
-		} catch (\Throwable $e) {
+			if (!file_exists($file))
+			{
+				return 0;
+			}
+			$data = $this->read_json_file($file);
+			return (int) ($data['count'] ?? 0);
+		}
+		catch (\Throwable $e)
+		{
 			return 0;
 		}
 	}
 
 	public function get_behavior_profile(string $session_id): ?array
 	{
-		try {
+		try
+		{
 			$file = $this->cache_file("behavior:$session_id");
-			if (!file_exists($file)) return null;
-			return json_decode(@file_get_contents($file), true);
-		} catch (\Throwable $e) {
+			if (!file_exists($file))
+			{
+				return null;
+			}
+			return $this->read_json_file($file);
+		}
+		catch (\Throwable $e)
+		{
 			return null;
 		}
 	}
 
 	public function save_behavior_profile(string $session_id, array $profile, int $ttl): bool
 	{
-		try {
+		try
+		{
 			$file = $this->cache_file("behavior:$session_id");
 			$profile['_expires'] = time() + $ttl;
 			return @file_put_contents($file, json_encode($profile), LOCK_EX) !== false;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return false;
 		}
 	}
 
 	public function add_to_set(string $key, string $value, int $ttl): bool
 	{
-		try {
+		try
+		{
 			$file = $this->cache_file("set:$key");
 			$set = [];
-			if (file_exists($file)) {
-				$set = json_decode(@file_get_contents($file), true) ?? [];
+			if (file_exists($file))
+			{
+				$set = $this->read_json_file($file) ?? [];
 			}
 			$set[$value] = time() + $ttl;
 			return @file_put_contents($file, json_encode($set), LOCK_EX) !== false;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return false;
 		}
 	}
 
 	public function get_set(string $key): array
 	{
-		try {
+		try
+		{
 			$file = $this->cache_file("set:$key");
-			if (!file_exists($file)) return [];
-			$set = json_decode(@file_get_contents($file), true) ?? [];
+			if (!file_exists($file))
+			{
+				return [];
+			}
+			$set = $this->read_json_file($file) ?? [];
 			$now = time();
-			$set = array_filter($set, fn($exp) => $exp > $now);
+			$set = array_filter($set, fn($exp) => is_int($exp) && $exp > $now);
 			@file_put_contents($file, json_encode($set), LOCK_EX);
 			return array_keys($set);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return [];
 		}
 	}
@@ -1134,9 +1259,12 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 	{
 		// Adapter logger contract — called by core / detectors / utilities.
 		// Never let logging throw.
-		try {
-			error_log("[BadBehaviour] [$level] $message " . json_encode($context));
-		} catch (\Throwable $e) {
+		try
+		{
+			Log::write("[BadBehaviour] [$level] $message " . json_encode($context));
+		}
+		catch (\Throwable $e)
+		{
 			// Last-resort: silent fail (we tried twice)
 		}
 	}
@@ -1154,15 +1282,17 @@ class WackoWikiAdapter implements AdapterInterface, CacheInterface
 	 */
 	public function last_query_affected_rows(): ?int
 	{
-		try {
-			if (isset($this->db) && method_exists($this->db, 'affected_rows')) {
-				$n = $this->db->affected_rows();
-				if ($n === false || $n === null) {
-					return null;
-				}
-				return (int)$n;
+		try
+		{
+			$n = $this->db->affected_rows();
+			if ($n === false || $n === null)
+			{
+				return null;
 			}
-		} catch (\Throwable $e) {
+			return (int)$n;
+		}
+		catch (\Throwable $e)
+		{
 			// Driver-specific quirks (SQLite sometimes returns -1 or false
 			// for DELETE with no matches); fall through to null.
 		}

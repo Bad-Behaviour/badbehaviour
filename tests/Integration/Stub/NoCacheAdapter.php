@@ -7,7 +7,9 @@
  * implements both interfaces, which makes it impossible to test the
  * "no cache available" branch with production adapters.
  */
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Integration\Stub;
 
 use BadBehaviour\Core\Interfaces\AdapterInterface;
@@ -117,5 +119,22 @@ class NoCacheAdapter implements AdapterInterface
 	public function log(string $level, string $message, array $context = []): void
 	{
 		// no-op
+	}
+
+	public function last_query_affected_rows(): ?int
+	{
+		return null;
+	}
+
+	public function build_log_retention_delete_sql(
+		string $log_table,
+		int $cutoff,
+		string $mode,
+		int $chunk_size,
+		int $max_rows
+	): ?string
+	{
+		// No database behind this stub — nothing to delete.
+		return null;
 	}
 }

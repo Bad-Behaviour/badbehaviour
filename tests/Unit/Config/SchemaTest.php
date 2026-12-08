@@ -1,6 +1,8 @@
 <?php
 // tests/Unit/Config/SchemaTest.php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Config;
 
 use BadBehaviour\Config\Schema;
@@ -135,7 +137,6 @@ class SchemaTest extends TestCase
 	{
 		$known = Schema::known_keys();
 
-		$this->assertIsArray($known);
 		$this->assertNotEmpty($known);
 		$this->assertGreaterThan(50, count($known), 'must have substantial key count');
 
@@ -262,10 +263,14 @@ class SchemaTest extends TestCase
 		];
 
 		$missing = [];
-		foreach (array_keys($defaults_flat) as $dotted) {
+		foreach (array_keys($defaults_flat) as $dotted)
+		{
 			if (in_array($dotted, $injected, true))
+			{
 				continue;
-			if (! in_array($dotted, $known, true)) {
+			}
+			if (! in_array($dotted, $known, true))
+			{
 				$missing[] = $dotted;
 			}
 		}
@@ -285,12 +290,15 @@ class SchemaTest extends TestCase
 			'monitor-only',
 			'normal',
 			'strict'
-		] as $level) {
+		] as $level)
+		{
 			$overrides = Schema::flatten(Configuration::strictness_overrides($level));
 			$unknown = [];
 
-			foreach (array_keys($overrides) as $dotted) {
-				if (! in_array($dotted, $known, true)) {
+			foreach (array_keys($overrides) as $dotted)
+			{
+				if (! in_array($dotted, $known, true))
+				{
 					$unknown[] = $dotted;
 				}
 			}
@@ -309,11 +317,15 @@ class SchemaTest extends TestCase
 		$safe_flat = Schema::flatten(SafeMode::overrides());
 
 		$unknown = [];
-		foreach (array_keys($safe_flat) as $dotted) {
+		foreach (array_keys($safe_flat) as $dotted)
+		{
 			// _safe_mode is internal
 			if ($dotted === '_safe_mode')
+			{
 				continue;
-			if (! in_array($dotted, $known, true)) {
+			}
+			if (! in_array($dotted, $known, true))
+			{
 				$unknown[] = $dotted;
 			}
 		}

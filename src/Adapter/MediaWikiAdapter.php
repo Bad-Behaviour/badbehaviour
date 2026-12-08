@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BadBehaviour\Adapter;
 
 use BadBehaviour\Core\Interfaces\AdapterInterface;
@@ -10,18 +12,34 @@ use BadBehaviour\Configuration;
 use BadBehaviour\Util\ErrorReporter;
 use BadBehaviour\Util\SafeConfigLoader;
 use BadBehaviour\Util\SafeMode;
+use BadBehaviour\Util\Log;
+use BadBehaviour\Util\Whitelist;
 
 class MediaWikiAdapter implements AdapterInterface, CacheInterface
 {
-	private $db;
+	/**
+	 * The wiki database object.
+	 *
+	 * Stored as `object` because MediaWiki exposes its own database
+	 * class; the PHPDoc narrows it to the documented contract.
+	 *
+	 * @var MediaWikiDatabaseInterface
+	 */
+	private object $db;
+
 	private string $emergency_email;
 	private string $script_path;
+
+	/** @var array<string, mixed> */
 	private array $db_defaults;
 
 	private bool $safe_mode = false;
 	private bool $config_loaded = false;
 
-	public function __construct($db, string $db_prefix, string $emergency_email, string $script_path)
+	/**
+	 * @param MediaWikiDatabaseInterface $db The wiki database object
+	 */
+	public function __construct(object $db, string $db_prefix, string $emergency_email, string $script_path)
 	{
 		$this->db = $db;
 		$this->emergency_email = $emergency_email;
@@ -68,12 +86,16 @@ class MediaWikiAdapter implements AdapterInterface, CacheInterface
 		// The package directory is intentionally not searched — see
 		// production_config_path() for the rationale.
 		$file = $this->production_config_path();
-		if ($file !== null) {
-			try {
+		if ($file !== null)
+		{
+			try
+			{
 				$base_settings = Configuration::from_file($file, $this)->to_array();
 				$this->safe_mode = false;
 				$this->config_loaded = true;
-			} catch (\ParseError $e) {
+			}
+			catch (\ParseError $e)
+			{
 				$this->safe_mode = true;
 				$this->config_loaded = false;
 				ErrorReporter::error($this, 'BadBehaviour config has syntax error', [
@@ -83,7 +105,9 @@ class MediaWikiAdapter implements AdapterInterface, CacheInterface
 					'hint' => 'Check bb_config.php for syntax errors',
 				], 'bb_config_load');
 				$base_settings = SafeMode::settings($this->db_defaults['log_table']);
-			} catch (\Throwable $e) {
+			}
+			catch (\Throwable $e)
+			{
 				$this->safe_mode = true;
 				$this->config_loaded = false;
 				ErrorReporter::error($this, 'BadBehaviour config failed to load', [
@@ -93,7 +117,9 @@ class MediaWikiAdapter implements AdapterInterface, CacheInterface
 				], 'bb_config_load');
 				$base_settings = SafeMode::settings($this->db_defaults['log_table']);
 			}
-		} else {
+		}
+		else
+		{
 			// No config file — start from safe-mode defaults
 			$this->safe_mode = true;
 			$this->config_loaded = false;
@@ -101,10 +127,14 @@ class MediaWikiAdapter implements AdapterInterface, CacheInterface
 		}
 
 		// Override with MediaWiki settings (LocalSettings.php)
-		if (isset($wgBadBehaviourSettings) && is_array($wgBadBehaviourSettings)) {
-			try {
+		if (isset($wgBadBehaviourSettings) && is_array($wgBadBehaviourSettings))
+		{
+			try
+			{
 				$base_settings = Configuration::merge_arrays($base_settings, $wgBadBehaviourSettings);
-			} catch (\Throwable $e) {
+			}
+			catch (\Throwable $e)
+			{
 				ErrorReporter::error($this, 'BadBehaviour MediaWiki settings merge failed', [
 					'error' => $e->getMessage(),
 				], 'bb_mw_settings_merge');
@@ -130,7 +160,8 @@ class MediaWikiAdapter implements AdapterInterface, CacheInterface
 	 */
 	private function production_config_path(): ?string
 	{
-		if (!defined('MW_CONFIG_FILE')) {
+		if (!defined('MW_CONFIG_FILE'))
+		{
 			ErrorReporter::warning($this,
 				'MediaWikiAdapter: MW_CONFIG_FILE not defined; cannot '
 				. 'locate config/bb_config.php in MediaWiki config directory',
@@ -145,7 +176,8 @@ class MediaWikiAdapter implements AdapterInterface, CacheInterface
 			return null;
 		}
 
-		if (!file_exists(MW_CONFIG_FILE)) {
+		if (!file_exists(MW_CONFIG_FILE))
+		{
 			// MW_CONFIG_FILE is defined but the file doesn't exist —
 			// something is misconfigured upstream. Don't fall back to
 			// the package fixture (that's the bug we're fixing).
@@ -153,7 +185,8 @@ class MediaWikiAdapter implements AdapterInterface, CacheInterface
 		}
 
 		$candidate = dirname(MW_CONFIG_FILE) . '/config/bb_config.php';
-		if (file_exists($candidate)) {
+		if (file_exists($candidate))
+		{
 			return $candidate;
 		}
 
@@ -163,20 +196,17 @@ class MediaWikiAdapter implements AdapterInterface, CacheInterface
 	public function get_whitelist(): array
 	{
 		$file = __DIR__ . '/../../../config/bb_whitelist.conf';
-		$parsed = @parse_ini_file($file, true, INI_SCANNER_TYPED);
-		if ($parsed === false) {
+
+		$whitelist = Whitelist::from_ini_file($file);
+
+		if (!file_exists($file))
+		{
 			ErrorReporter::warning($this, 'BadBehaviour whitelist parse error or missing', [
 				'path' => $file,
 			], 'bb_whitelist_parse');
-			return [
-				'ip' => [],
-				'useragent' => [],
-				'url' => [],
-				'asn' => [],
-				'country' => [],
-			];
 		}
-		return $parsed;
+
+		return $whitelist;
 	}
 
 	public function get_email(): string
@@ -225,14 +255,16 @@ SQL;
 
 	public function probe_log_table(string $table_name): array
 	{
-		try {
+		try
+		{
 			$row = $this->db->selectRow(
 				$table_name,
 				['MAX(date) AS newest', 'COUNT(*) AS total'],
 				[],
 				__METHOD__
 				);
-			if ($row === false) {
+			if ($row === false)
+			{
 				return ['newest' => null, 'total' => 0, 'error' => null];
 			}
 			return [
@@ -240,7 +272,9 @@ SQL;
 				'total'  => (int)($row->total ?? 0),
 				'error'  => null,
 			];
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return [
 				'newest' => null,
 				'total'  => 0,
@@ -252,8 +286,10 @@ SQL;
 	public function log_request(RequestPackage $package, Result $result): void
 	{
 		// CRITICAL: never let logging failures crash the request.
-		try {
-			if (!$this->get_settings()['logging']) {
+		try
+		{
+			if (!$this->get_settings()['logging'])
+			{
 				return;
 			}
 
@@ -280,7 +316,9 @@ SQL;
 				'enforcement_action'=> $result->enforcement->value,
 				'original_code'     => $result->metadata['original_code'] ?? null,
 			], __METHOD__);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// Never propagate — logging must not crash the user's response.
 			ErrorReporter::error($this, 'log_request failed', [
 				'error' => $e->getMessage(),
@@ -292,15 +330,20 @@ SQL;
 
 	public function query(string $sql): bool
 	{
-		try {
+		try
+		{
 			$this->db->query($sql);
 			return true;
-		} catch (\DBQueryError $e) {
+		}
+		catch (\DBQueryError $e)
+		{
 			ErrorReporter::error($this, 'Query failed', [
 				'error' => $e->getMessage(),
 			], 'query_failure');
 			return false;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::error($this, 'Query failed (unexpected)', [
 				'error' => $e->getMessage(),
 				'exception_class' => get_class($e),
@@ -312,111 +355,139 @@ SQL;
 	// CacheInterface - uses MediaWiki WAN cache
 	public function get(string $key): mixed
 	{
-		try {
+		try
+		{
 			$cache = \MediaWiki\MediaWikiServices::getInstance()->getMainWANObjectCache();
 			return $cache->get($key);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return null;
 		}
 	}
 
 	public function set(string $key, mixed $value, int $ttl): bool
 	{
-		try {
+		try
+		{
 			$cache = \MediaWiki\MediaWikiServices::getInstance()->getMainWANObjectCache();
 			$cache->set($key, $value, $ttl);
 			return true;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return false;
 		}
 	}
 
 	public function delete(string $key): bool
 	{
-		try {
+		try
+		{
 			$cache = \MediaWiki\MediaWikiServices::getInstance()->getMainWANObjectCache();
 			$cache->delete($key);
 			return true;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return false;
 		}
 	}
 
 	public function increment_counter(string $key, int $window): int
 	{
-		try {
+		try
+		{
 			$cache = \MediaWiki\MediaWikiServices::getInstance()->getMainWANObjectCache();
 			$now = time();
 			$window_start = $now - $window;
 
 			$value = $cache->get($key);
-			if ($value === false || ($value['window'] ?? 0) < $window_start) {
+			if ($value === false || ($value['window'] ?? 0) < $window_start)
+			{
 				$value = ['count' => 0, 'window' => $window_start];
 			}
 
 			$value['count']++;
 			$cache->set($key, $value, $window);
 			return $value['count'];
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return 0;
 		}
 	}
 
 	public function get_counter(string $key): int
 	{
-		try {
+		try
+		{
 			$cache = \MediaWiki\MediaWikiServices::getInstance()->getMainWANObjectCache();
 			$value = $cache->get($key);
 			return $value['count'] ?? 0;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return 0;
 		}
 	}
 
 	public function get_behavior_profile(string $session_id): ?array
 	{
-		try {
+		try
+		{
 			$cache = \MediaWiki\MediaWikiServices::getInstance()->getMainWANObjectCache();
 			return $cache->get("bb_behavior:$session_id");
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return null;
 		}
 	}
 
 	public function save_behavior_profile(string $session_id, array $profile, int $ttl): bool
 	{
-		try {
+		try
+		{
 			$cache = \MediaWiki\MediaWikiServices::getInstance()->getMainWANObjectCache();
 			$cache->set("bb_behavior:$session_id", $profile, $ttl);
 			return true;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return false;
 		}
 	}
 
 	public function add_to_set(string $key, string $value, int $ttl): bool
 	{
-		try {
+		try
+		{
 			$cache = \MediaWiki\MediaWikiServices::getInstance()->getMainWANObjectCache();
 			$set = $cache->get($key) ?? [];
 			$set[$value] = time() + $ttl;
 			$cache->set($key, $set, $ttl);
 			return true;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return false;
 		}
 	}
 
 	public function get_set(string $key): array
 	{
-		try {
+		try
+		{
 			$cache = \MediaWiki\MediaWikiServices::getInstance()->getMainWANObjectCache();
 			$set = $cache->get($key) ?? [];
 			$now = time();
 			$set = array_filter($set, fn($exp) => $exp > $now);
 			$cache->set($key, $set, 86400);
 			return array_keys($set);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return [];
 		}
 	}
@@ -434,13 +505,19 @@ SQL;
 
 	public function log(string $level, string $message, array $context = []): void
 	{
-		try {
+		try
+		{
 			\MediaWiki\Logger\LoggerFactory::getInstance('badbehaviour')->$level($message, $context);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// Last-resort: fall back to error_log
-			try {
-				error_log("[BadBehaviour] [$level] $message " . json_encode($context));
-			} catch (\Throwable $e2) {
+			try
+			{
+				Log::write("[BadBehaviour] [$level] $message " . json_encode($context));
+			}
+			catch (\Throwable $e2)
+			{
 				// Silent
 			}
 		}
@@ -454,15 +531,17 @@ SQL;
 	 */
 	public function last_query_affected_rows(): ?int
 	{
-		try {
-			if (isset($this->db) && method_exists($this->db, 'affectedRows')) {
-				$n = $this->db->affectedRows();
-				if ($n === false || $n === null) {
-					return null;
-				}
-				return (int)$n;
+		try
+		{
+			$n = $this->db->affectedRows();
+			if ($n === false || $n === null)
+			{
+				return null;
 			}
-		} catch (\Throwable $e) {
+			return (int)$n;
+		}
+		catch (\Throwable $e)
+		{
 			// fall through
 		}
 		return null;
@@ -474,12 +553,14 @@ SQL;
 		string $mode,
 		int $chunk_size,
 		int $max_rows
-		): ?string {
+		): ?string
+		{
 			// Same dialect as WackoWikiAdapter (MySQL/MariaDB), same DATETIME column.
 			// Subclass or share if you want DRY; inline keeps each adapter explicit.
 			$cutoff_str = gmdate('Y-m-d H:i:s', $cutoff);
 
-			if ($mode === 'rows') {
+			if ($mode === 'rows')
+			{
 				return sprintf(
 					'DELETE FROM `%s` ORDER BY `date` ASC LIMIT %d',
 					$log_table,

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BadBehaviour\Adapter;
 
 use BadBehaviour\Core\Interfaces\AdapterInterface;
@@ -10,17 +12,19 @@ use BadBehaviour\Configuration;
 use BadBehaviour\Util\ErrorReporter;
 use BadBehaviour\Util\SafeConfigLoader;
 use BadBehaviour\Util\SafeMode;
+use BadBehaviour\Util\Log;
+use BadBehaviour\Util\Whitelist;
 
 class GenericAdapter implements AdapterInterface, CacheInterface
 {
-	private array $defaults = [
-		'log_table' => 'bad_behaviour',
-		'display_stats' => false,
-	];
-
 	// In-memory storage (not persistent - use Redis/Memcached in production)
+	/** @var array<string, array{count: int, window: int}> */
 	private array $counters = [];
+
+	/** @var array<string, array<string, mixed>> */
 	private array $behavior = [];
+
+	/** @var array<string, array<string, int>> */
 	private array $sets = [];
 
 	private bool $safe_mode = false;
@@ -72,7 +76,8 @@ class GenericAdapter implements AdapterInterface, CacheInterface
 		// Falls back to file loading only when no Configuration object
 		// has been injected (legacy direct-adapter usage without
 		// BadBehaviour bootstrap).
-		if ($this->configuration !== null) {
+		if ($this->configuration !== null)
+		{
 			$config = $this->configuration->to_array();
 
 			// Inject adapter-specific default if not set
@@ -84,9 +89,11 @@ class GenericAdapter implements AdapterInterface, CacheInterface
 		// Legacy fallback: load from file (CONFIG_DIR or CWD-relative)
 		$file = $this->production_config_path();
 
-		if (file_exists($file)) {
+		if (file_exists($file))
+		{
 			$config = SafeConfigLoader::load($file, $this, 'bb_config_load');
-			if ($config !== null) {
+			if ($config !== null)
+			{
 				$this->safe_mode = false;
 				$this->config_loaded = true;
 
@@ -136,15 +143,18 @@ class GenericAdapter implements AdapterInterface, CacheInterface
 	 */
 	private function production_config_path(): string
 	{
-		if (defined('CONFIG_DIR') && is_dir(CONFIG_DIR)) {
+		if (defined('CONFIG_DIR') && is_dir(CONFIG_DIR))
+		{
 			$candidate = CONFIG_DIR . '/bb_config.php';
-			if (file_exists($candidate)) {
+			if (file_exists($candidate))
+			{
 				return $candidate;
 			}
 		}
 
 		$cwd_candidate = 'config/bb_config.php';
-		if (file_exists($cwd_candidate)) {
+		if (file_exists($cwd_candidate))
+		{
 			// Warn once per process: this resolution path is fine for CLI
 			// and tests but is ambiguous in web context. If you're seeing
 			// this warning in production logs, your CONFIG_DIR isn't
@@ -172,21 +182,7 @@ class GenericAdapter implements AdapterInterface, CacheInterface
 	{
 		$file = __DIR__ . '/../../../config/bb_whitelist.conf';
 
-		// Use @ to suppress warning if file doesn't exist
-		$parsed = @parse_ini_file($file, true, INI_SCANNER_TYPED);
-
-		// parse_ini_file returns false on failure (missing file, parse error)
-		if ($parsed === false) {
-			return [
-				'ip' => [],
-				'useragent' => [],
-				'url' => [],
-				'asn' => [],
-				'country' => [],
-			];
-		}
-
-		return $parsed;
+		return Whitelist::from_ini_file($file);
 	}
 
 	public function get_email(): string
@@ -299,72 +295,59 @@ SQL;
 
 	public function increment_counter(string $key, int $window): int
 	{
-		try {
-			$now = time();
-			$window_start = $now - $window;
+		$now = time();
+		$window_start = $now - $window;
 
-			if (!isset($this->counters[$key]) || $this->counters[$key]['window'] < $window_start) {
-				$this->counters[$key] = ['count' => 0, 'window' => $window_start];
-			}
-
-			return ++$this->counters[$key]['count'];
-		} catch (\Throwable $e) {
-			return 0;
+		if (!isset($this->counters[$key]) || $this->counters[$key]['window'] < $window_start)
+		{
+			$this->counters[$key] = ['count' => 0, 'window' => $window_start];
 		}
+
+		return ++$this->counters[$key]['count'];
 	}
 
 	public function get_counter(string $key): int
 	{
-		try {
-			return $this->counters[$key]['count'] ?? 0;
-		} catch (\Throwable $e) {
-			return 0;
-		}
+		return $this->counters[$key]['count'] ?? 0;
 	}
 
+	/**
+	 * @return array<string, mixed>|null
+	 */
 	public function get_behavior_profile(string $session_id): ?array
 	{
-		try {
-			return $this->behavior[$session_id] ?? null;
-		} catch (\Throwable $e) {
-			return null;
-		}
+		return $this->behavior[$session_id] ?? null;
 	}
 
+	/**
+	 * @param array<string, mixed> $profile
+	 */
 	public function save_behavior_profile(string $session_id, array $profile, int $ttl): bool
 	{
-		try {
-			$this->behavior[$session_id] = $profile;
-			return true;
-		} catch (\Throwable $e) {
-			return false;
-		}
+		$this->behavior[$session_id] = $profile;
+		return true;
 	}
 
 	public function add_to_set(string $key, string $value, int $ttl): bool
 	{
-		try {
-			if (!isset($this->sets[$key])) {
-				$this->sets[$key] = [];
-			}
-			$this->sets[$key][$value] = time() + $ttl;
-			return true;
-		} catch (\Throwable $e) {
-			return false;
+		if (!isset($this->sets[$key]))
+		{
+			$this->sets[$key] = [];
 		}
+		$this->sets[$key][$value] = time() + $ttl;
+		return true;
 	}
 
+	/**
+	 * @return list<string>
+	 */
 	public function get_set(string $key): array
 	{
-		try {
-			$now = time();
-			$set = $this->sets[$key] ?? [];
-			$set = array_filter($set, fn($exp) => $exp > $now);
-			$this->sets[$key] = $set;
-			return array_keys($set);
-		} catch (\Throwable $e) {
-			return [];
-		}
+		$now = time();
+		$set = $this->sets[$key] ?? [];
+		$set = array_filter($set, fn($exp) => $exp > $now);
+		$this->sets[$key] = $set;
+		return array_keys($set);
 	}
 
 	public function get_geoip(string $ip): ?array
@@ -381,9 +364,13 @@ SQL;
 	{
 		// Adapter logger contract — called by core / detectors / utilities.
 		// Never let logging throw.
-		try {
-			error_log("[BadBehaviour] [$level] $message " . json_encode($context));
-		} catch (\Throwable $e) {
+		try
+		{
+			$json = json_encode($context);
+			Log::write("[BadBehaviour] [$level] $message " . ($json === false ? '' : $json));
+		}
+		catch (\Throwable $e)
+		{
 			// Last-resort: silent fail
 		}
 	}
@@ -407,7 +394,8 @@ SQL;
 		string $mode,
 		int $chunk_size,
 		int $max_rows
-		): ?string {
+		): ?string
+		{
 			// GenericAdapter has no DB — there's no table to delete from.
 			// Returning null tells LogRetention "nothing to do this chunk."
 			return null;

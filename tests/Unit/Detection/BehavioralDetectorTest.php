@@ -1,4 +1,7 @@
 <?php
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Detection;
 
 use BadBehaviour\Detection\BehavioralDetector;
@@ -7,6 +10,7 @@ use BadBehaviour\Core\Interfaces\AdapterInterface;
 use BadBehaviour\Util\RequestPackage;
 use BadBehaviour\Core\ResultCode;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\MockObject\Stub;
 
 class BehavioralDetectorTest extends TestCase
 {
@@ -15,11 +19,11 @@ class BehavioralDetectorTest extends TestCase
 
 	private Configuration $config;
 
-	private AdapterInterface $adapter;
+	private AdapterInterface&Stub $adapter;
 
 	protected function setUp(): void
 	{
-		$this->adapter = $this->createMock(AdapterInterface::class);
+		$this->adapter = $this->createStub(AdapterInterface::class);
 		$this->config = Configuration::from_array([
 			'strict' => false,
 			'offsite_forms' => false
@@ -224,7 +228,8 @@ class BehavioralDetectorTest extends TestCase
 	public function test_form_timing_too_fast_blocked(): void
 	{
 		// Use willReturnCallback to handle consecutive calls
-		$this->adapter->method('get_behavior_profile')->willReturnCallback(function ($session_id) {
+		$this->adapter->method('get_behavior_profile')->willReturnCallback(function ($session_id)
+		{
 			return [
 				'form_load_time' => time() - 1, // 1 second ago
 				'count' => 1,
@@ -254,7 +259,8 @@ class BehavioralDetectorTest extends TestCase
 
 	public function test_form_timing_normal_allowed(): void
 	{
-		$this->adapter->method('get_behavior_profile')->willReturnCallback(function ($session_id) {
+		$this->adapter->method('get_behavior_profile')->willReturnCallback(function ($session_id)
+		{
 			return [
 				'form_load_time' => time() - 10, // 10 seconds ago
 				'count' => 1,

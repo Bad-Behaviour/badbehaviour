@@ -40,7 +40,8 @@ echo json_encode($flat_user, JSON_PRETTY_PRINT) . "\n\n";
 // Step 2: Flatten defaults
 $flat_default = \BadBehaviour\Config\Schema::flatten(Configuration::get_defaults());
 echo "=== Flattened defaults (dynamic_ip_ranges + on_demand_ip_refresh only) ===\n";
-$defaults_subset = array_filter($flat_default, function($k) {
+$defaults_subset = array_filter($flat_default, function ($k)
+{
 	return str_starts_with($k, 'dynamic_ip_ranges') || str_starts_with($k, 'on_demand_ip_refresh');
 }, ARRAY_FILTER_USE_KEY);
 echo json_encode($defaults_subset, JSON_PRETTY_PRINT) . "\n\n";
@@ -50,7 +51,8 @@ $flat_overrides = \BadBehaviour\Config\Schema::flatten(
 	Configuration::strictness_overrides('normal')
 );
 echo "=== Flattened strictness overrides (dynamic_ip_ranges + on_demand_ip_refresh only) ===\n";
-$overrides_subset = array_filter($flat_overrides, function($k) {
+$overrides_subset = array_filter($flat_overrides, function ($k)
+{
 	return str_starts_with($k, 'dynamic_ip_ranges') || str_starts_with($k, 'on_demand_ip_refresh');
 }, ARRAY_FILTER_USE_KEY);
 echo json_encode($overrides_subset, JSON_PRETTY_PRINT) . "\n\n";
@@ -58,7 +60,8 @@ echo json_encode($overrides_subset, JSON_PRETTY_PRINT) . "\n\n";
 // Step 4: Merge all three
 $flat = array_merge($flat_default, $flat_overrides, $flat_user);
 echo "=== Merged flat config (dynamic_ip_ranges + on_demand_ip_refresh only) ===\n";
-$merged_subset = array_filter($flat, function($k) {
+$merged_subset = array_filter($flat, function ($k)
+{
 	return str_starts_with($k, 'dynamic_ip_ranges') || str_starts_with($k, 'on_demand_ip_refresh');
 }, ARRAY_FILTER_USE_KEY);
 echo json_encode($merged_subset, JSON_PRETTY_PRINT) . "\n\n";
@@ -77,7 +80,8 @@ $required_keys = [
 ];
 
 echo "=== Required keys check ===\n";
-foreach ($required_keys as $key) {
+foreach ($required_keys as $key)
+{
 	$exists = array_key_exists($key, $flat);
 	$value = $flat[$key] ?? 'MISSING';
 	echo sprintf("  %s: %s (value: %s)\n",
@@ -98,12 +102,14 @@ $registry_keys = [
 	'additions'		  => 'Custom bots merged on top',
 ];
 
-foreach ($registry_keys as $key => $description) {
+foreach ($registry_keys as $key => $description)
+{
 	$exists = array_key_exists($key, $flat);
 	$value = $flat[$key] ?? 'NOT SET';
 	$marker = $exists ? '✓ SET' : '  --';
 	echo sprintf("  %s  %-20s %s\n", $marker, $key, $description);
-	if ($exists && $key === 'include_categories') {
+	if ($exists && $key === 'include_categories')
+	{
 		echo "	  → include_categories is ADDITIVE (merges bots from full registry).\n";
 		echo "		Common use: 'include_categories' => ['cloud_infrastructure']\n";
 		echo "		to add back cloud probes after aggressive filtering.\n";
@@ -111,7 +117,8 @@ foreach ($registry_keys as $key => $description) {
 }
 
 echo "\n=== Required keys check ===\n";
-foreach ($required_keys as $key) {
+foreach ($required_keys as $key)
+{
 	$exists = array_key_exists($key, $flat);
 	$value = $flat[$key] ?? 'MISSING';
 	echo sprintf("  %s: %s (value: %s)\n",
@@ -123,7 +130,8 @@ foreach ($required_keys as $key) {
 
 // Step 6: Construct Configuration and inspect
 echo "=== Configuration object state ===\n";
-try {
+try
+{
 	$config = Configuration::from_array($user_config, $adapter);
 	echo "  logging: " . var_export($config->logging, true) . "\n";
 	echo "  verbose: " . var_export($config->verbose, true) . "\n";
@@ -138,7 +146,9 @@ try {
 	echo "  on_demand_ip_refresh_feed_timeout_seconds: " . var_export($config->on_demand_ip_refresh_feed_timeout_seconds, true) . "\n";
 	echo "  on_demand_ip_refresh_bot_ids: " . json_encode($config->on_demand_ip_refresh_bot_ids) . "\n";
 	echo "  on_demand_ip_refresh_cloud_providers: " . json_encode($config->on_demand_ip_refresh_cloud_providers) . "\n";
-} catch (\Throwable $e) {
+}
+catch (\Throwable $e)
+{
 	echo "  ERROR constructing Configuration: " . $e->getMessage() . "\n";
 	echo "  File: " . $e->getFile() . "\n";
 	echo "  Line: " . $e->getLine() . "\n";
@@ -153,7 +163,8 @@ echo "  logging value: " . var_export($settings['logging'] ?? 'NOT SET', true) .
 echo "  Has 'verbose' key: " . (array_key_exists('verbose', $settings) ? 'YES' : 'NO') . "\n";
 echo "  verbose value: " . var_export($settings['verbose'] ?? 'NOT SET', true) . "\n";
 echo "  Has 'dynamic_ip_ranges' key: " . (array_key_exists('dynamic_ip_ranges', $settings) ? 'YES' : 'NO') . "\n";
-if (array_key_exists('dynamic_ip_ranges', $settings)) {
+if (array_key_exists('dynamic_ip_ranges', $settings))
+{
 	echo "  dynamic_ip_ranges: " . json_encode($settings['dynamic_ip_ranges']) . "\n";
 }
 echo "\n";

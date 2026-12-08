@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace BadBehaviour\Config;
@@ -124,6 +125,10 @@ final class Schema
 		'performance.skip_extensions'			=> 'skip_static_extensions',
 		'performance.skip_paths'				 => 'skip_static_paths',
 
+		'performance.safe_download_path_prefixes'        => 'safe_download_path_prefixes',
+		'performance.safe_download_handler_suffixes'     => 'safe_download_handler_suffixes',
+		'performance.safe_download_handler_query_param'  => 'safe_download_handler_query_param',
+
 		// === Body scan ===
 		'body_scan_skip_fields'				  => 'body_scan_skip_fields',
 
@@ -190,12 +195,17 @@ final class Schema
 	public static function flatten(array $nested): array
 	{
 		$out = [];
-		foreach ($nested as $key => $value) {
-			if (is_array($value) && !self::is_list($value) && !empty($value)) {
-				foreach (self::flatten($value) as $subkey => $subvalue) {
+		foreach ($nested as $key => $value)
+		{
+			if (is_array($value) && !self::is_list($value) && !empty($value))
+			{
+				foreach (self::flatten($value) as $subkey => $subvalue)
+				{
 					$out["{$key}.{$subkey}"] = $subvalue;
 				}
-			} else {
+			}
+			else
+			{
 				$out[$key] = $value;
 			}
 		}
@@ -211,19 +221,26 @@ final class Schema
 	public static function nest(array $flat): array
 	{
 		$out = [];
-		foreach ($flat as $key => $value) {
-			if (!is_string($key) || !str_contains($key, '.')) {
+		foreach ($flat as $key => $value)
+		{
+			if (!is_string($key) || !str_contains($key, '.'))
+			{
 				$out[$key] = $value;
 				continue;
 			}
 			$segments = explode('.', $key);
 			$cursor = &$out;
 			$last = count($segments) - 1;
-			foreach ($segments as $i => $seg) {
-				if ($i === $last) {
+			foreach ($segments as $i => $seg)
+			{
+				if ($i === $last)
+				{
 					$cursor[$seg] = $value;
-				} else {
-					if (!isset($cursor[$seg]) || !is_array($cursor[$seg])) {
+				}
+				else
+				{
+					if (!isset($cursor[$seg]) || !is_array($cursor[$seg]))
+					{
 						$cursor[$seg] = [];
 					}
 					$cursor = &$cursor[$seg];
@@ -258,14 +275,50 @@ final class Schema
 	public static function property_for(string $dotted): ?string
 	{
 		$mapped = self::KEY_MAP[$dotted] ?? null;
-		if ($mapped === null) return null;
-		if (str_starts_with($mapped, '_collapsible:')) return null;
+		if ($mapped === null)
+		{
+			return null;
+		}
+		if (str_starts_with($mapped, '_collapsible:'))
+		{
+			return null;
+		}
 		return $mapped;
 	}
 
+	/**
+	 * The subset of KEY_MAP that maps directly onto constructor parameters.
+	 *
+	 * Collapsible sub-keys (the ones whose mapped name starts with
+	 * `_collapsible:`) are folded into a parent array property by
+	 * Configuration::from_array() and are therefore not constructor
+	 * parameters themselves.
+	 *
+	 * @return array<string, string> dotted key → Configuration property name
+	 */
+	public static function constructor_map(): array
+	{
+		$out = [];
+		foreach (self::KEY_MAP as $dotted => $mapped)
+		{
+			if (str_starts_with($mapped, '_collapsible:'))
+			{
+				continue;
+			}
+			$out[$dotted] = $mapped;
+		}
+		return $out;
+	}
+
+	/**
+	 * @param array<mixed> $array
+	 */
 	private static function is_list(array $array): bool
 	{
-		if ($array === []) return true;
+		if ($array === [])
+		{
+			return true;
+		}
 		return array_is_list($array);
 	}
 }

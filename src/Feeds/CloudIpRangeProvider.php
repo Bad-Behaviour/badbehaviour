@@ -6,6 +6,7 @@ namespace BadBehaviour\Feeds;
 
 use BadBehaviour\Core\Interfaces\CacheInterface;
 use BadBehaviour\Util\CaBundleLocator;
+use BadBehaviour\Util\Log;
 
 /**
  * Resolves cloud provider IP ranges (AWS, Cloudflare, Fastly, GCP) from
@@ -85,20 +86,24 @@ class CloudIpRangeProvider
 	{
 		$cache_key = "ip_range:{$provider}:" . ($tag ?? 'all');
 		$cached = $this->cache->get($cache_key);
-		if ($cached && isset($cached['data'], $cached['fetched'])) {
-			if (time() - $cached['fetched'] < $this->ttl) {
+		if ($cached && isset($cached['data'], $cached['fetched']))
+		{
+			if (time() - $cached['fetched'] < $this->ttl)
+			{
 				return $cached['data'];
 			}
 		}
 
 		$fetched = $this->fetch($provider, $tag);
-		if ($fetched !== null) {
+		if ($fetched !== null)
+		{
 			$this->cache->set($cache_key, ['data' => $fetched, 'fetched' => time()], $this->ttl);
 			return $fetched;
 		}
 
 		// Stale fallback — better than nothing when feeds are down
-		if ($cached && isset($cached['data'])) {
+		if ($cached && isset($cached['data']))
+		{
 			return $cached['data'];
 		}
 
@@ -114,11 +119,16 @@ class CloudIpRangeProvider
 	 *   - invalid JSON
 	 *
 	 * Returns the parsed CIDR list (per provider-specific shape) on success.
+	 *
+	 * @return list<string>|null
 	 */
 	private function fetch(string $provider, ?string $tag): ?array
 	{
 		$url = self::FEED_URLS[$provider] ?? null;
-		if (!$url) return null;
+		if (!$url)
+		{
+			return null;
+		}
 
 		$ca_bundle = CaBundleLocator::find();
 
@@ -129,14 +139,17 @@ class CloudIpRangeProvider
 			],
 		];
 
-		if ($ca_bundle !== null && !is_dir($ca_bundle)) {
+		if ($ca_bundle !== null && !is_dir($ca_bundle))
+		{
 			// cafile: single PEM bundle file. Use directly.
 			$context_options['ssl'] = [
 				'cafile' => $ca_bundle,
 				'verify_peer' => true,
 				'verify_peer_name' => true,
 			];
-		} elseif ($ca_bundle !== null && is_dir($ca_bundle)) {
+		}
+		elseif ($ca_bundle !== null && is_dir($ca_bundle))
+		{
 			// capath: directory of hashed cert files (Debian-style).
 			// file_get_contents supports capath via the capath option.
 			$context_options['ssl'] = [
@@ -144,12 +157,14 @@ class CloudIpRangeProvider
 				'verify_peer' => true,
 				'verify_peer_name' => true,
 			];
-		} else {
+		}
+		else
+		{
 			// No CA bundle found anywhere. Log loudly and disable
 			// verification as a last resort. In practice the locator
 			// covers all common OS install layouts, so reaching this
 			// branch means something is unusual about the deployment.
-			error_log("[BadBehaviour WARNING] CloudIpRangeProvider: no CA bundle "
+			Log::write("[BadBehaviour WARNING] CloudIpRangeProvider: no CA bundle "
 				. "found, fetching {$url} without TLS verification");
 			$context_options['ssl'] = [
 				'verify_peer' => false,
@@ -160,20 +175,23 @@ class CloudIpRangeProvider
 		$ctx = stream_context_create($context_options);
 		$json = @file_get_contents($url, false, $ctx);
 
-		if (!$json) {
+		if (!$json)
+		{
 			$last_error = error_get_last();
-			error_log("[BadBehaviour] CloudIpRangeProvider: failed to fetch {$url}"
+			Log::write("[BadBehaviour] CloudIpRangeProvider: failed to fetch {$url}"
 			. (isset($last_error['message']) ? " — {$last_error['message']}" : ''));
 			return null;
 		}
 
 		$data = json_decode($json, true);
-		if (!is_array($data)) {
-			error_log("[BadBehaviour] CloudIpRangeProvider: {$url} did not return valid JSON");
+		if (!is_array($data))
+		{
+			Log::write("[BadBehaviour] CloudIpRangeProvider: {$url} did not return valid JSON");
 			return null;
 		}
 
-		return match ($provider) {
+		return match ($provider)
+		{
 			'aws'         => $this->parse_aws($data, $tag),
 			'cloudflare'  => $this->parse_cloudflare($data),
 			'fastly'      => $this->parse_fastly($data),
@@ -197,27 +215,33 @@ class CloudIpRangeProvider
 	 *
 	 * @param array<string, mixed> $data Decoded JSON
 	 * @param string|null          $tag Service tag filter (null = all)
-	 * @return string[]
+	 * @return list<string>
 	 */
 	private function parse_aws(array $data, ?string $tag): array
 	{
 		$out = [];
 
-		foreach ($data['prefixes'] ?? [] as $p) {
+		foreach ($data['prefixes'] ?? [] as $p)
+		{
 			if ($tag === null
 				|| ($p['service'] ?? '') === $tag
-				|| ($p['region'] ?? '') === $tag) {
-					if (!empty($p['ip_prefix'])) {
+				|| ($p['region'] ?? '') === $tag)
+				{
+					if (!empty($p['ip_prefix']))
+					{
 						$out[] = $p['ip_prefix'];
 					}
 				}
 		}
 
-		foreach ($data['ipv6_prefixes'] ?? [] as $p) {
+		foreach ($data['ipv6_prefixes'] ?? [] as $p)
+		{
 			if ($tag === null
 				|| ($p['service'] ?? '') === $tag
-				|| ($p['region'] ?? '') === $tag) {
-					if (!empty($p['ipv6_prefix'])) {
+				|| ($p['region'] ?? '') === $tag)
+				{
+					if (!empty($p['ipv6_prefix']))
+					{
 						$out[] = $p['ipv6_prefix'];
 					}
 				}
@@ -238,17 +262,19 @@ class CloudIpRangeProvider
 	 * }
 	 *
 	 * @param array<string, mixed> $data Decoded JSON
-	 * @return string[]
+	 * @return list<string>
 	 */
 	private function parse_cloudflare(array $data): array
 	{
 		$out = [];
 
-		foreach ($data['result']['ipv4_cidrs'] ?? [] as $cidr) {
+		foreach ($data['result']['ipv4_cidrs'] ?? [] as $cidr)
+		{
 			$out[] = $cidr;
 		}
 
-		foreach ($data['result']['ipv6_cidrs'] ?? [] as $cidr) {
+		foreach ($data['result']['ipv6_cidrs'] ?? [] as $cidr)
+		{
 			$out[] = $cidr;
 		}
 
@@ -263,13 +289,14 @@ class CloudIpRangeProvider
 	 * }
 	 *
 	 * @param array<string, mixed> $data Decoded JSON
-	 * @return string[]
+	 * @return list<string>
 	 */
 	private function parse_fastly(array $data): array
 	{
 		$out = [];
 
-		foreach ($data['addresses'] ?? [] as $cidr) {
+		foreach ($data['addresses'] ?? [] as $cidr)
+		{
 			$out[] = $cidr;
 		}
 
@@ -288,17 +315,20 @@ class CloudIpRangeProvider
 	 * }
 	 *
 	 * @param array<string, mixed> $data Decoded JSON
-	 * @return string[]
+	 * @return list<string>
 	 */
 	private function parse_gcp(array $data): array
 	{
 		$out = [];
 
-		foreach ($data['prefixes'] ?? [] as $p) {
-			if (!empty($p['ipv4Prefix'])) {
+		foreach ($data['prefixes'] ?? [] as $p)
+		{
+			if (!empty($p['ipv4Prefix']))
+			{
 				$out[] = $p['ipv4Prefix'];
 			}
-			if (!empty($p['ipv6Prefix'])) {
+			if (!empty($p['ipv6Prefix']))
+			{
 				$out[] = $p['ipv6Prefix'];
 			}
 		}

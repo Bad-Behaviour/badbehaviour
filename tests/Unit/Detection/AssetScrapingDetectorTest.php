@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Detection;
 
 use BadBehaviour\Detection\AssetScrapingDetector;
@@ -7,14 +9,17 @@ use BadBehaviour\Configuration;
 use BadBehaviour\Core\Interfaces\AdapterInterface;
 use BadBehaviour\Util\RequestPackage;
 use BadBehaviour\Core\ResultCode;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\MockObject\MockObject;
 
+#[AllowMockObjectsWithoutExpectations]
 class AssetScrapingDetectorTest extends TestCase
 {
 
 	private AssetScrapingDetector $detector;
 
-	private AdapterInterface $adapter;
+	private AdapterInterface&MockObject $adapter;
 
 	protected function setUp(): void
 	{
@@ -81,13 +86,15 @@ class AssetScrapingDetectorTest extends TestCase
 	public function test_asset_without_referer_allowed_below_threshold(): void
 	{
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});
 
 		// First 5 requests pass (counter < 10)
-		for ($i = 0; $i < 5; $i ++) {
+		for ($i = 0; $i < 5; $i ++)
+		{
 			$package = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '198.51.100.42', 'GET', '/image' . $i . '.png' // No Referer header
 			);
 			$this->assertNull($this->detector->detect($package));
@@ -97,14 +104,16 @@ class AssetScrapingDetectorTest extends TestCase
 	public function test_asset_without_referer_blocked_above_threshold(): void
 	{
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});
 
 		// 11th request exceeds threshold of 10
 		$result = null;
-		for ($i = 0; $i < 11; $i ++) {
+		for ($i = 0; $i < 11; $i ++)
+		{
 			$package = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '198.51.100.42', 'GET', '/image' . $i . '.png' // No Referer header
 			);
 			$result = $this->detector->detect($package);
@@ -120,14 +129,16 @@ class AssetScrapingDetectorTest extends TestCase
 	public function test_asset_empty_referer_string_treated_as_no_referer(): void
 	{
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});
 
 		// 11 requests with explicitly empty Referer
 		$result = null;
-		for ($i = 0; $i < 11; $i ++) {
+		for ($i = 0; $i < 11; $i ++)
+		{
 			$package = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '198.51.100.43', 'GET', '/img' . $i . '.png', [
 				'Referer' => ''
 			] // explicitly empty
@@ -142,13 +153,15 @@ class AssetScrapingDetectorTest extends TestCase
 	public function test_asset_whitespace_referer_treated_as_no_referer(): void
 	{
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});
 
 		$result = null;
-		for ($i = 0; $i < 11; $i ++) {
+		for ($i = 0; $i < 11; $i ++)
+		{
 			$package = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '198.51.100.44', 'GET', '/img' . $i . '.jpg', [
 				'Referer' => '   '
 			] // whitespace only
@@ -170,19 +183,22 @@ class AssetScrapingDetectorTest extends TestCase
 			'asset_requests' => 0
 		];
 
-		$this->adapter->method('get_behavior_profile')->willReturnCallback(function () use (&$profile) {
+		$this->adapter->method('get_behavior_profile')->willReturnCallback(function () use (&$profile)
+		{
 			return $profile;
 		});
 
-		$this->adapter->method('save_behavior_profile')->willReturnCallback(function ($sid, $newProfile, $ttl) use (&$profile) {
-			$profile = $newProfile;
+		$this->adapter->method('save_behavior_profile')->willReturnCallback(function ($sid, $new_profile, $ttl) use (&$profile)
+		{
+			$profile = $new_profile;
 			return true;
 		});
 
 		// 21 asset requests with valid Referer (passes signal 1),
 		// but no HTML page loads
 		$result = null;
-		for ($i = 0; $i < 21; $i ++) {
+		for ($i = 0; $i < 21; $i ++)
+		{
 			$package = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '203.0.113.1', 'GET', '/img' . $i . '.jpg', [
 				'Referer' => 'https://example.com/gallery'
 			], [], 'test-session');
@@ -203,17 +219,20 @@ class AssetScrapingDetectorTest extends TestCase
 			'asset_requests' => 0
 		];
 
-		$this->adapter->method('get_behavior_profile')->willReturnCallback(function () use (&$profile) {
+		$this->adapter->method('get_behavior_profile')->willReturnCallback(function () use (&$profile)
+		{
 			return $profile;
 		});
 
-		$this->adapter->method('save_behavior_profile')->willReturnCallback(function ($sid, $newProfile, $ttl) use (&$profile) {
-			$profile = $newProfile;
+		$this->adapter->method('save_behavior_profile')->willReturnCallback(function ($sid, $new_profile, $ttl) use (&$profile)
+		{
+			$profile = $new_profile;
 			return true;
 		});
 
 		// 30 asset requests — should pass because session has HTML history
-		for ($i = 0; $i < 30; $i ++) {
+		for ($i = 0; $i < 30; $i ++)
+		{
 			$package = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '203.0.113.1', 'GET', '/img' . $i . '.jpg', [], // empty headers (no Referer)
 			[], 'test-session');
 			$this->assertNull($this->detector->detect($package));
@@ -225,7 +244,8 @@ class AssetScrapingDetectorTest extends TestCase
 		// Without session, signal 2 cannot be evaluated
 		// Only signal 1 (no-referer) and signal 3 (pattern) apply
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});
@@ -233,7 +253,8 @@ class AssetScrapingDetectorTest extends TestCase
 		// 30 asset requests without Referer, no session
 		// Signal 1 will block at request 11
 		$result = null;
-		for ($i = 0; $i < 30; $i ++) {
+		for ($i = 0; $i < 30; $i ++)
+		{
 			$package = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '198.51.100.50', 'GET', '/img' . $i . '.png', [], [], null // NO session
 			);
 			$result = $this->detector->detect($package);
@@ -251,12 +272,14 @@ class AssetScrapingDetectorTest extends TestCase
 			'asset_requests' => 0
 		];
 
-		$this->adapter->method('get_behavior_profile')->willReturnCallback(function () use (&$profile) {
+		$this->adapter->method('get_behavior_profile')->willReturnCallback(function () use (&$profile)
+		{
 			return $profile;
 		});
 
-		$this->adapter->method('save_behavior_profile')->willReturnCallback(function ($sid, $newProfile, $ttl) use (&$profile) {
-			$profile = $newProfile;
+		$this->adapter->method('save_behavior_profile')->willReturnCallback(function ($sid, $new_profile, $ttl) use (&$profile)
+		{
+			$profile = $new_profile;
 			return true;
 		});
 
@@ -269,7 +292,8 @@ class AssetScrapingDetectorTest extends TestCase
 		$this->assertEquals(0, $profile['asset_requests']);
 
 		// Now 25 asset requests — should still be allowed (html > 0)
-		for ($i = 0; $i < 25; $i ++) {
+		for ($i = 0; $i < 25; $i ++)
+		{
 			$package2 = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '203.0.113.1', 'GET', '/img' . $i . '.png', [], [], 'test-session');
 			$this->assertNull($this->detector->detect($package2));
 		}
@@ -284,14 +308,16 @@ class AssetScrapingDetectorTest extends TestCase
 	public function test_asset_pattern_below_threshold_allowed(): void
 	{
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});
 
 		// Asset requests WITH valid Referer (passes signal 1)
 		// 50 requests total — all should pass (threshold is 100)
-		for ($i = 0; $i < 50; $i ++) {
+		for ($i = 0; $i < 50; $i ++)
+		{
 			$package = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '198.51.100.60', 'GET', '/img' . $i . '.png', [
 				'Referer' => 'https://example.com/gallery'
 			]);
@@ -302,14 +328,16 @@ class AssetScrapingDetectorTest extends TestCase
 	public function test_asset_pattern_above_threshold_blocked(): void
 	{
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});
 
 		// 101 requests with valid Referer — 101st triggers signal 3
 		$result = null;
-		for ($i = 0; $i < 101; $i ++) {
+		for ($i = 0; $i < 101; $i ++)
+		{
 			$package = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '198.51.100.61', 'GET', '/img' . $i . '.png', [
 				'Referer' => 'https://example.com/gallery'
 			]);
@@ -325,13 +353,15 @@ class AssetScrapingDetectorTest extends TestCase
 	public function test_asset_pattern_per_ip_isolation(): void
 	{
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});
 
 		// IP A: 60 requests (below threshold)
-		for ($i = 0; $i < 60; $i ++) {
+		for ($i = 0; $i < 60; $i ++)
+		{
 			$package_a = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '198.51.100.70', 'GET', '/img' . $i . '.png', [
 				'Referer' => 'https://example.com/gallery'
 			]);
@@ -339,7 +369,8 @@ class AssetScrapingDetectorTest extends TestCase
 		}
 
 		// IP B: separate counter — also below threshold
-		for ($i = 0; $i < 60; $i ++) {
+		for ($i = 0; $i < 60; $i ++)
+		{
 			$package_b = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '198.51.100.71', 'GET', '/img' . $i . '.png', [
 				'Referer' => 'https://example.com/gallery'
 			]);
@@ -356,7 +387,8 @@ class AssetScrapingDetectorTest extends TestCase
 		$package = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '203.0.113.1', 'GET', '/document.pdf');
 
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});
@@ -376,7 +408,8 @@ class AssetScrapingDetectorTest extends TestCase
 		$package = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '203.0.113.1', 'GET', '/report.docx');
 
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});
@@ -404,7 +437,8 @@ class AssetScrapingDetectorTest extends TestCase
 		);
 
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});
@@ -420,7 +454,8 @@ class AssetScrapingDetectorTest extends TestCase
 		$package = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '203.0.113.1', 'GET', '/img.png?v=1&cache=12345');
 
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});
@@ -464,24 +499,28 @@ class AssetScrapingDetectorTest extends TestCase
 		];
 
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});
 
-		$this->adapter->method('get_behavior_profile')->willReturnCallback(function () use (&$profile) {
+		$this->adapter->method('get_behavior_profile')->willReturnCallback(function () use (&$profile)
+		{
 			return $profile;
 		});
 
-		$this->adapter->method('save_behavior_profile')->willReturnCallback(function ($sid, $newProfile, $ttl) use (&$profile) {
-			$profile = $newProfile;
+		$this->adapter->method('save_behavior_profile')->willReturnCallback(function ($sid, $new_profile, $ttl) use (&$profile)
+		{
+			$profile = $new_profile;
 			return true;
 		});
 
 		// 11 requests — no Referer (signal 1 should fire at request 11)
 		// Asset-only session threshold is 20 — wouldn't fire yet
 		$result = null;
-		for ($i = 0; $i < 11; $i ++) {
+		for ($i = 0; $i < 11; $i ++)
+		{
 			$package = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '198.51.100.80', 'GET', '/img' . $i . '.png', [], // No Referer
 			[], 'test-session');
 			$result = $this->detector->detect($package);
@@ -495,13 +534,15 @@ class AssetScrapingDetectorTest extends TestCase
 	public function test_metadata_includes_useful_context(): void
 	{
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});
 
 		$result = null;
-		for ($i = 0; $i < 11; $i ++) {
+		for ($i = 0; $i < 11; $i ++)
+		{
 			$package = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '198.51.100.90', 'GET', '/img' . $i . '.png');
 			$result = $this->detector->detect($package);
 		}

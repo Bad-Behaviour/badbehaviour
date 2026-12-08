@@ -20,10 +20,10 @@ namespace BadBehaviour\Feeds;
  */
 interface FeedProviderInterface
 {
-    /**
-     * Return the configured feed list for iteration.
-     *
-     * @return array<string, IpFeedInterface> feed name → feed instance
-     */
-    public function get_feeds(): array;
+	/**
+	 * Return the configured feed list for iteration.
+	 *
+	 * @return array<string, IpFeedInterface> feed name → feed instance
+	 */
+	public function get_feeds(): array;
 }

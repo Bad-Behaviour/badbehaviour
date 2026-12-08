@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Core;
 
 use BadBehaviour\Core\EnforcementAction;
@@ -93,7 +95,7 @@ final class ResultTest extends TestCase
 	// ====================================================================
 	// ROUTING PREDICATES — is_actionable() / reaches_application()
 	// ====================================================================
-	public function testIsActionableTrueForEnforcedBlock(): void
+	public function test_is_actionable_true_for_enforced_block(): void
 	{
 		$r = Result::block(ResultCode::BLOCKED_MALICIOUS_UA, 'test', $this->pkg);
 
@@ -103,7 +105,7 @@ final class ResultTest extends TestCase
 		$this->assertFalse($r->reaches_application());
 	}
 
-	public function testIsActionableTrueForEnforcedChallenge(): void
+	public function test_is_actionable_true_for_enforced_challenge(): void
 	{
 		$r = Result::challenge(ResultCode::CHALLENGE_REQUIRED, 'test', $this->pkg);
 
@@ -111,7 +113,7 @@ final class ResultTest extends TestCase
 		$this->assertTrue($r->is_enforced_block());
 	}
 
-	public function testIsActionableFalseForAllowed(): void
+	public function test_is_actionable_false_for_allowed(): void
 	{
 		$r = Result::allow($this->pkg);
 
@@ -127,7 +129,7 @@ final class ResultTest extends TestCase
 	 * A MONITORED result MUST return FALSE for is_actionable()
 	 * so the host integration doesn't call handle_result() on it.
 	 */
-	public function testIsActionableFalseForMonitored(): void
+	public function test_is_actionable_false_for_monitored(): void
 	{
 		$blocked = Result::block(ResultCode::BLOCKED_BOT, 'would-have-blocked', $this->pkg, [
 			'bot_name' => 'TestBot'
@@ -146,7 +148,7 @@ final class ResultTest extends TestCase
 	// ====================================================================
 	// is_allowed() vs reaches_application() vs is_purely_allowed()
 	// ====================================================================
-	public function testIsAllowedIsStrict(): void
+	public function test_is_allowed_is_strict(): void
 	{
 		// The bug-causing semantic: is_allowed() returns FALSE for MONITORED
 		// even though the request reaches the application.
@@ -156,12 +158,12 @@ final class ResultTest extends TestCase
 		$this->assertFalse($monitored->is_allowed(), 'is_allowed() is strict — returns FALSE for MONITORED. ' . 'Use is_actionable() or reaches_application() instead.');
 	}
 
-	public function testReachesApplicationForAllowed(): void
+	public function test_reaches_application_for_allowed(): void
 	{
 		$this->assertTrue(Result::allow($this->pkg)->reaches_application());
 	}
 
-	public function testReachesApplicationForMonitored(): void
+	public function test_reaches_application_for_monitored(): void
 	{
 		$blocked = Result::block(ResultCode::BLOCKED_BOT, 'x', $this->pkg);
 		$monitored = Result::monitored_from($blocked);
@@ -169,13 +171,13 @@ final class ResultTest extends TestCase
 		$this->assertTrue($monitored->reaches_application(), 'Monitored results reach the application (enforcement=monitored)');
 	}
 
-	public function testReachesApplicationFalseForEnforced(): void
+	public function test_reaches_application_false_for_enforced(): void
 	{
 		$blocked = Result::block(ResultCode::BLOCKED_BOT, 'x', $this->pkg);
 		$this->assertFalse($blocked->reaches_application());
 	}
 
-	public function testIsPurelyAllowedTrueOnlyForAllowed(): void
+	public function test_is_purely_allowed_true_only_for_allowed(): void
 	{
 		$this->assertTrue(Result::allow($this->pkg)->is_purely_allowed());
 
@@ -186,7 +188,7 @@ final class ResultTest extends TestCase
 		$this->assertFalse($monitored->is_purely_allowed());
 	}
 
-	public function testIsAllowedOrMonitoredMatchesReachesApplication(): void
+	public function test_is_allowed_or_monitored_matches_reaches_application(): void
 	{
 		$this->assertTrue(Result::allow($this->pkg)->reaches_application());
 
@@ -200,7 +202,7 @@ final class ResultTest extends TestCase
 	// ====================================================================
 	// monitored_from() — metadata preservation and demotion
 	// ====================================================================
-	public function testMonitoredFromPreservesOriginalMetadata(): void
+	public function test_monitored_from_preserves_original_metadata(): void
 	{
 		$blocked = Result::block(ResultCode::BLOCKED_BOT, 'would-block', $this->pkg, [
 			'bot_name' => 'TestBot',
@@ -216,7 +218,7 @@ final class ResultTest extends TestCase
 		$this->assertSame($blocked->support_key, $monitored->support_key);
 	}
 
-	public function testMonitoredFromUnmonitorableCodeKeepsCode(): void
+	public function test_monitored_from_unmonitorable_code_keeps_code(): void
 	{
 		// ALLOWED has no monitored counterpart — code stays ALLOWED,
 		// but enforcement is still set to MONITORED (per source comment).
@@ -227,21 +229,21 @@ final class ResultTest extends TestCase
 		$this->assertSame(EnforcementAction::MONITORED, $monitored->enforcement);
 	}
 
-	public function testMonitoredFromMapsBlockedToMonitoredCode(): void
+	public function test_monitored_from_maps_blocked_to_monitored_code(): void
 	{
 		$blocked = Result::block(ResultCode::BLOCKED_BOT, 'x', $this->pkg);
 		$monitored = Result::monitored_from($blocked);
 		$this->assertSame(ResultCode::MONITORED_BOT, $monitored->code);
 	}
 
-	public function testMonitoredFromMapsChallengeRequiredToMonitoredChallenge(): void
+	public function test_monitored_from_maps_challenge_required_to_monitored_challenge(): void
 	{
 		$challenged = Result::challenge(ResultCode::CHALLENGE_REQUIRED, 'go', $this->pkg);
 		$monitored = Result::monitored_from($challenged);
 		$this->assertSame(ResultCode::MONITORED_CHALLENGE, $monitored->code);
 	}
 
-	public function testMonitoredFromRecordsOriginalCodeInMetadata(): void
+	public function test_monitored_from_records_original_code_in_metadata(): void
 	{
 		$blocked = Result::block(ResultCode::BLOCKED_BOT, 'x', $this->pkg);
 		$monitored = Result::monitored_from($blocked);
@@ -253,7 +255,7 @@ final class ResultTest extends TestCase
 	// ====================================================================
 	// to_array() — monitored and enforced variants
 	// ====================================================================
-	public function testToArrayIncludesIsActionableForBlock(): void
+	public function test_to_array_includes_is_actionable_for_block(): void
 	{
 		$blocked = Result::block(ResultCode::BLOCKED_BOT, 'x', $this->pkg);
 		$arr = $blocked->to_array();
@@ -262,7 +264,7 @@ final class ResultTest extends TestCase
 		$this->assertTrue($arr['is_actionable']);
 	}
 
-	public function testToArrayForMonitored(): void
+	public function test_to_array_for_monitored(): void
 	{
 		$blocked = Result::block(ResultCode::BLOCKED_BOT, 'x', $this->pkg);
 		$monitored = Result::monitored_from($blocked);
@@ -277,7 +279,7 @@ final class ResultTest extends TestCase
 	// ====================================================================
 	// Support key generation
 	// ====================================================================
-	public function testGenerateSupportKeyIsDeterministic(): void
+	public function test_generate_support_key_is_deterministic(): void
 	{
 		$pkg1 = new RequestPackage(ip: '198.51.100.42', headers: [], headers_mixed: [], request_method: 'GET', request_uri: '/page', server_protocol: 'HTTP/1.1', request_entity: [], user_agent: 'Mozilla/5.0');
 		$pkg2 = new RequestPackage(ip: '198.51.100.42', headers: [], headers_mixed: [], request_method: 'GET', request_uri: '/page', server_protocol: 'HTTP/1.1', request_entity: [], user_agent: 'Mozilla/5.0');
@@ -285,7 +287,7 @@ final class ResultTest extends TestCase
 		$this->assertSame(Result::generate_support_key_public($pkg1), Result::generate_support_key_public($pkg2));
 	}
 
-	public function testGenerateSupportKeyDiffersForDifferentIp(): void
+	public function test_generate_support_key_differs_for_different_ip(): void
 	{
 		$a = new RequestPackage(ip: '198.51.100.1', headers: [], headers_mixed: [], request_method: 'GET', request_uri: '/', server_protocol: 'HTTP/1.1', request_entity: [], user_agent: 'UA');
 		$b = new RequestPackage(ip: '198.51.100.2', headers: [], headers_mixed: [], request_method: 'GET', request_uri: '/', server_protocol: 'HTTP/1.1', request_entity: [], user_agent: 'UA');
@@ -293,7 +295,7 @@ final class ResultTest extends TestCase
 		$this->assertNotSame(Result::generate_support_key_public($a), Result::generate_support_key_public($b));
 	}
 
-	public function testGenerateSupportKeyMatchesExpectedFormat(): void
+	public function test_generate_support_key_matches_expected_format(): void
 	{
 		$key = Result::generate_support_key_public($this->pkg);
 
@@ -304,13 +306,16 @@ final class ResultTest extends TestCase
 	// ====================================================================
 	// ResultCode — demotion table (ResultCode::to_monitored)
 	// ====================================================================
-	#[DataProvider('blockedToMonitoredProvider')]
-	public function testToMonitoredConvertsBlockedCodes(ResultCode $blocked, ResultCode $expectedMonitored): void
+	#[DataProvider('blocked_to_monitored_provider')]
+	public function test_to_monitored_converts_blocked_codes(ResultCode $blocked, ResultCode $expected_monitored): void
 	{
-		$this->assertSame($expectedMonitored, $blocked->to_monitored());
+		$this->assertSame($expected_monitored, $blocked->to_monitored());
 	}
 
-	public static function blockedToMonitoredProvider(): array
+	/**
+	 * @return array<string, array{ResultCode, ResultCode}>
+	 */
+	public static function blocked_to_monitored_provider(): array
 	{
 		return [
 			'bot' => [
@@ -368,7 +373,7 @@ final class ResultTest extends TestCase
 		];
 	}
 
-	public function testToMonitoredReturnsNullForUnmonitorable(): void
+	public function test_to_monitored_returns_null_for_unmonitorable(): void
 	{
 		$this->assertNull(ResultCode::ALLOWED->to_monitored());
 		$this->assertNull(ResultCode::ERROR_INTERNAL->to_monitored());
@@ -380,7 +385,7 @@ final class ResultTest extends TestCase
 		$this->assertNull(ResultCode::MONITORED_CHALLENGE->to_monitored());
 	}
 
-	public function testResultCodeIsBlockedOnlyForBlockedAndChallengeFailed(): void
+	public function test_result_code_is_blocked_only_for_blocked_and_challenge_failed(): void
 	{
 		$this->assertTrue(ResultCode::BLOCKED_BOT->is_blocked());
 		$this->assertTrue(ResultCode::BLOCKED_AI_CRAWLER->is_blocked());
@@ -390,14 +395,14 @@ final class ResultTest extends TestCase
 		$this->assertFalse(ResultCode::MONITORED_BOT->is_blocked());
 	}
 
-	public function testResultCodeRequiresChallengeOnlyForChallengeRequired(): void
+	public function test_result_code_requires_challenge_only_for_challenge_required(): void
 	{
 		$this->assertTrue(ResultCode::CHALLENGE_REQUIRED->requires_challenge());
 		$this->assertFalse(ResultCode::BLOCKED_BOT->requires_challenge());
 		$this->assertFalse(ResultCode::MONITORED_CHALLENGE->requires_challenge());
 	}
 
-	public function testResultCodeIsMonitoredOnlyForMonitoredCodes(): void
+	public function test_result_code_is_monitored_only_for_monitored_codes(): void
 	{
 		$this->assertTrue(ResultCode::MONITORED_BOT->is_monitored());
 		$this->assertTrue(ResultCode::MONITORED_CHALLENGE->is_monitored());
@@ -405,7 +410,7 @@ final class ResultTest extends TestCase
 		$this->assertFalse(ResultCode::ALLOWED->is_monitored());
 	}
 
-	public function testResultCodeHttpStatusForMonitoredCodes(): void
+	public function test_result_code_http_status_for_monitored_codes(): void
 	{
 		// Monitored codes never reach the wire — they flow through to
 		// the app which returns 200. The 403 fallback only matters if a
@@ -420,13 +425,13 @@ final class ResultTest extends TestCase
 	// ====================================================================
 	// Package accessor
 	// ====================================================================
-	public function testGetPackageReturnsAttachedPackage(): void
+	public function test_get_package_returns_attached_package(): void
 	{
 		$r = Result::block(ResultCode::BLOCKED_BOT, 'x', $this->pkg);
 		$this->assertSame($this->pkg, $r->get_package());
 	}
 
-	public function testGetPackageReturnsNullForAllowWithoutPackage(): void
+	public function test_get_package_returns_null_for_allow_without_package(): void
 	{
 		$r = Result::allow();
 		$this->assertNull($r->get_package());

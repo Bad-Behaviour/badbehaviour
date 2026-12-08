@@ -48,6 +48,8 @@
  * This RESTRICTS the registry to only those categories (destructive).
  */
 
+declare(strict_types=1);
+
 return [
 	'preset' => 'full',
 ];

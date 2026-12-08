@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Fixtures\Stubs;
 
 use BadBehaviour\Core\Interfaces\AdapterInterface;
@@ -26,24 +28,24 @@ class SqliteTestAdapter implements AdapterInterface, CacheInterface
 	private \PDO $db;
 
 	/** @var array<string, array{0: mixed, 1: int}> */
-	private array $cacheStore = [];
+	private array $cache_store = [];
 
-	public function __construct(string $dsn = 'sqlite::memory:', string $tableName = 'bad_behaviour')
+	public function __construct(string $dsn = 'sqlite::memory:', string $table_name = 'bad_behaviour')
 	{
 		$this->db = new \PDO($dsn);
 		$this->db->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
 		$this->db->exec("
-            CREATE TABLE IF NOT EXISTS `$tableName` (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                date TEXT NOT NULL
-            )
-        ");
-		$this->tableName = $tableName;
+			CREATE TABLE IF NOT EXISTS `$table_name` (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				date TEXT NOT NULL
+			)
+		");
+		$this->table_name = $table_name;
 	}
 
-	private string $tableName;
+	private string $table_name;
 
-	public function getDb(): \PDO
+	public function get_db(): \PDO
 	{
 		return $this->db;
 	}
@@ -52,7 +54,7 @@ class SqliteTestAdapter implements AdapterInterface, CacheInterface
 	public function get_settings(): array
 	{
 		return [
-			'log_table' => $this->tableName
+			'log_table' => $this->table_name
 		];
 	}
 
@@ -80,9 +82,9 @@ class SqliteTestAdapter implements AdapterInterface, CacheInterface
 	public function get_table_schema(string $table_name): string|array
 	{
 		return "CREATE TABLE IF NOT EXISTS `$table_name` (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            date TEXT NOT NULL
-        )";
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			date TEXT NOT NULL
+		)";
 	}
 
 	public function log_request(RequestPackage $package, Result $result): void
@@ -96,15 +98,20 @@ class SqliteTestAdapter implements AdapterInterface, CacheInterface
 
 	public function probe_log_table(string $table): array
 	{
-		try {
-			$newest = $this->db->query("SELECT MAX(date) FROM `$table`")->fetchColumn();
-			$total = (int) $this->db->query("SELECT COUNT(*) FROM `$table`")->fetchColumn();
+		try
+		{
+			$newest_stmt = $this->db->query("SELECT MAX(date) FROM `$table`");
+			$total_stmt = $this->db->query("SELECT COUNT(*) FROM `$table`");
+			$newest = $newest_stmt === false ? false : $newest_stmt->fetchColumn();
+			$total = $total_stmt === false ? 0 : (int) $total_stmt->fetchColumn();
 			return [
-				'newest' => $newest,
+				'newest' => $newest === false ? null : $newest,
 				'total' => $total,
 				'error' => null
 			];
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return [
 				'newest' => null,
 				'total' => 0,
@@ -116,15 +123,17 @@ class SqliteTestAdapter implements AdapterInterface, CacheInterface
 	// CacheInterface — minimal in-memory implementation
 	public function get(string $key): mixed
 	{
-		if (! isset($this->cacheStore[$key])) {
+		if (! isset($this->cache_store[$key]))
+		{
 			return null;
 		}
 		[
 			$value,
 			$expires
-		] = $this->cacheStore[$key];
-		if ($expires > 0 && $expires < time()) {
-			unset($this->cacheStore[$key]);
+		] = $this->cache_store[$key];
+		if ($expires > 0 && $expires < time())
+		{
+			unset($this->cache_store[$key]);
 			return null;
 		}
 		return $value;
@@ -132,7 +141,7 @@ class SqliteTestAdapter implements AdapterInterface, CacheInterface
 
 	public function set(string $key, mixed $value, int $ttl): bool
 	{
-		$this->cacheStore[$key] = [
+		$this->cache_store[$key] = [
 			$value,
 			$ttl > 0 ? time() + $ttl : 0
 		];
@@ -141,7 +150,7 @@ class SqliteTestAdapter implements AdapterInterface, CacheInterface
 
 	public function delete(string $key): bool
 	{
-		unset($this->cacheStore[$key]);
+		unset($this->cache_store[$key]);
 		return true;
 	}
 
@@ -193,14 +202,14 @@ class SqliteTestAdapter implements AdapterInterface, CacheInterface
 	/**
 	 * Insert a row with an ISO-8601 date string.
 	 *
-	 * @param string $isoDate
+	 * @param string $iso_date
 	 *        	e.g., '2026-08-15 12:00:00'
 	 */
-	public function insertRow(string $isoDate): int
+	public function insert_row(string $iso_date): int
 	{
-		$stmt = $this->db->prepare("INSERT INTO `{$this->tableName}` (date) VALUES (:date)");
+		$stmt = $this->db->prepare("INSERT INTO `{$this->table_name}` (date) VALUES (:date)");
 		$stmt->execute([
-			':date' => $isoDate
+			':date' => $iso_date
 		]);
 		return (int) $this->db->lastInsertId();
 	}
@@ -208,9 +217,10 @@ class SqliteTestAdapter implements AdapterInterface, CacheInterface
 	/**
 	 * Count rows currently in the table.
 	 */
-	public function countRows(): int
+	public function count_rows(): int
 	{
-		return (int) $this->db->query("SELECT COUNT(*) FROM `{$this->tableName}`")->fetchColumn();
+		$stmt = $this->db->query("SELECT COUNT(*) FROM `{$this->table_name}`");
+		return $stmt === false ? 0 : (int) $stmt->fetchColumn();
 	}
 
 	/**
@@ -218,9 +228,14 @@ class SqliteTestAdapter implements AdapterInterface, CacheInterface
 	 *
 	 * @return string[]
 	 */
-	public function listDates(): array
+	public function list_dates(): array
 	{
-		$rows = $this->db->query("SELECT date FROM `{$this->tableName}` ORDER BY date ASC")->fetchAll(\PDO::FETCH_COLUMN);
+		$stmt = $this->db->query("SELECT date FROM `{$this->table_name}` ORDER BY date ASC");
+		if ($stmt === false)
+		{
+			return [];
+		}
+		$rows = $stmt->fetchAll(\PDO::FETCH_COLUMN);
 		return array_map('strval', $rows);
 	}
 
@@ -234,12 +249,53 @@ class SqliteTestAdapter implements AdapterInterface, CacheInterface
 	 */
 	public function last_query_affected_rows(): ?int
 	{
-		try {
+		try
+		{
 			// PDO::rowCount() returns the number of rows affected by the
 			// last DELETE/INSERT/UPDATE statement.
-			return (int) $this->db->query('SELECT changes()')->fetchColumn();
-		} catch (\Throwable $e) {
+			$stmt = $this->db->query('SELECT changes()');
+			return $stmt === false ? null : (int) $stmt->fetchColumn();
+		}
+		catch (\Throwable $e)
+		{
 			return null;
 		}
+	}
+
+	/**
+	 * Build the retention DELETE statement for the SQLite log table.
+	 *
+	 * The `date` column is TEXT holding a UTC 'YYYY-MM-DD HH:MM:SS'
+	 * timestamp, so the cutoff is formatted the same way — a Unix
+	 * timestamp would never compare correctly against that column.
+	 */
+	public function build_log_retention_delete_sql(
+		string $log_table,
+		int $cutoff,
+		string $mode,
+		int $chunk_size,
+		int $max_rows
+	): ?string
+	{
+		$safe = preg_replace('/[^a-zA-Z0-9_]/', '', $log_table);
+		if ($safe === null || $safe === '')
+		{
+			$safe = 'bad_behaviour';
+		}
+
+		if ($mode === 'rows')
+		{
+			return sprintf(
+				'DELETE FROM `%s` ORDER BY `date` ASC LIMIT %d',
+				$safe,
+				$chunk_size
+			);
+		}
+
+		return sprintf(
+			"DELETE FROM `%s` WHERE `date` < '%s'",
+			$safe,
+			gmdate('Y-m-d H:i:s', $cutoff)
+		);
 	}
 }

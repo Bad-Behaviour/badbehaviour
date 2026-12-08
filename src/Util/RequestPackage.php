@@ -1,9 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BadBehaviour\Util;
 
 readonly class RequestPackage
 {
+	/**
+	 * @param array<string, string>       $headers
+	 * @param array<string, string>       $headers_mixed
+	 * @param array<string, mixed>        $request_entity
+	 */
 	public function __construct(
 		public string $ip,
 		public array $headers,
@@ -32,8 +39,13 @@ readonly class RequestPackage
 		public ?bool $ua_is_bot = null,
 		public ?bool $ua_is_http_tool = null,
 		public ?string $ua_engine = null,
-		) {}
+		)
+		{
+		}
 
+		/**
+		 * @param array<string, mixed> $settings
+		 */
 		public static function from_globals(array $settings): self
 		{
 			$headers = HeaderUtil::load_headers();
@@ -42,7 +54,8 @@ readonly class RequestPackage
 			$ip = IpUtil::normalize($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
 			$behind_proxy = false;
 
-			if (($settings['reverse_proxy'] ?? false) && $real_ip = HeaderUtil::get_real_ip($headers_mixed, $settings)) {
+			if (($settings['reverse_proxy'] ?? false) && $real_ip = HeaderUtil::get_real_ip($headers_mixed, $settings))
+			{
 				$headers['X-Bad-Behaviour-Remote-Address'] = $ip;
 				$headers_mixed['X-Bad-Behaviour-Remote-Address'] = $ip;
 				$ip = $real_ip;
@@ -52,13 +65,17 @@ readonly class RequestPackage
 			$request_entity = [];
 			$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
-			if (in_array($method, ['POST', 'PUT', 'PATCH'], true)) {
-				foreach ($_POST as $k => $v) {
+			if (in_array($method, ['POST', 'PUT', 'PATCH'], true))
+			{
+				foreach ($_POST as $k => $v)
+				{
 					$request_entity[$k] = is_array($v) ? 'Array' : $v;
 				}
-				if (empty($request_entity) && $input = @file_get_contents('php://input')) {
+				if (empty($request_entity) && $input = @file_get_contents('php://input'))
+				{
 					$decoded = json_decode($input, true);
-					if (is_array($decoded)) {
+					if (is_array($decoded))
+					{
 						$request_entity = $decoded;
 					}
 				}
@@ -98,6 +115,9 @@ readonly class RequestPackage
 
 		/**
 		 * Create a RequestPackage from server globals (for integration tests)
+		 *
+		 * @param array<string, mixed> $settings
+		 * @param array<string, mixed> $server
 		 */
 		public static function from_server_globals(array $settings, array $server): self
 		{
@@ -105,12 +125,16 @@ readonly class RequestPackage
 			$headers_mixed = [];
 
 			// Extract headers from server array
-			foreach ($server as $key => $value) {
-				if (str_starts_with($key, 'HTTP_')) {
+			foreach ($server as $key => $value)
+			{
+				if (str_starts_with($key, 'HTTP_'))
+				{
 					$header_name = HeaderUtil::normalize_key(substr($key, 5));
 					$headers_mixed[$header_name] = $value;
 					$headers[strtolower(str_replace('_', '-', substr($key, 5)))] = $value;
-				} elseif (in_array($key, ['CONTENT_TYPE', 'CONTENT_LENGTH', 'CONTENT_MD5'], true)) {
+				}
+				elseif (in_array($key, ['CONTENT_TYPE', 'CONTENT_LENGTH', 'CONTENT_MD5'], true))
+				{
 					$header_name = HeaderUtil::normalize_key($key);
 					$headers_mixed[$header_name] = $value;
 					$headers[strtolower(str_replace('_', '-', $key))] = $value;
@@ -128,7 +152,8 @@ readonly class RequestPackage
 			$ip = IpUtil::normalize($server['REMOTE_ADDR'] ?? '127.0.0.1');
 			$behind_proxy = false;
 
-			if (($settings['reverse_proxy'] ?? false) && $real_ip = HeaderUtil::get_real_ip($headers_mixed, $settings)) {
+			if (($settings['reverse_proxy'] ?? false) && $real_ip = HeaderUtil::get_real_ip($headers_mixed, $settings))
+			{
 				$headers_mixed['X-Bad-Behaviour-Remote-Address'] = $ip;
 				$ip = $real_ip;
 				$behind_proxy = true;
@@ -137,7 +162,8 @@ readonly class RequestPackage
 			$request_entity = [];
 			$method = $server['REQUEST_METHOD'] ?? 'GET';
 
-			if (in_array($method, ['POST', 'PUT', 'PATCH'], true)) {
+			if (in_array($method, ['POST', 'PUT', 'PATCH'], true))
+			{
 				$request_entity = $server['REQUEST_ENTITY'] ?? [];
 			}
 
@@ -175,6 +201,10 @@ readonly class RequestPackage
 
 		/**
 		 * Create a RequestPackage for testing with UA parsing
+		 *
+		 * @param array<string, string> $headers
+		 * @param array<string, mixed>  $entity
+		 * @param string|null           $session_id Session id to attach; null for a session-less request.
 		 */
 		public static function create_for_test(
 			string $user_agent,
@@ -182,8 +212,10 @@ readonly class RequestPackage
 			string $method = 'GET',
 			string $uri = '/',
 			array $headers = [],
-			array $entity = []
-			): self {
+			array $entity = [],
+			?string $session_id = 'test-session'
+			): self
+			{
 				$ua_parsed = UaParser::parse($user_agent);
 
 				// Don't auto-add defaults if explicitly provided (even if empty)
@@ -198,11 +230,15 @@ readonly class RequestPackage
 
 				// Only apply defaults for keys NOT in $headers
 				$headers_mixed = $defaults;
-				foreach ($headers as $k => $v) {
+				foreach ($headers as $k => $v)
+				{
 					$normalized_key = HeaderUtil::normalize_key($k);
-					if ($v === '') {
+					if ($v === '')
+					{
 						unset($headers_mixed[$normalized_key]);  // Allow explicit empty to remove
-					} else {
+					}
+					else
+					{
 						$headers_mixed[$normalized_key] = $v;
 					}
 				}
@@ -218,7 +254,7 @@ readonly class RequestPackage
 					user_agent: $user_agent,
 					behind_proxy: false,
 					request_time: 0.1,
-					session_id: 'test-session',
+					session_id: $session_id,
 					ua_browser: $ua_parsed['browser']['name'] ?? 'Unknown',
 					ua_version: $ua_parsed['browser']['version'],
 					ua_major: $ua_parsed['browser']['major'],
@@ -233,12 +269,17 @@ readonly class RequestPackage
 					);
 		}
 
+		/**
+		 * @param array<string, mixed> $headers
+		 */
 		private static function extract_session_id(array $headers): ?string
 		{
-			$cookie = $headers['Cookie'] ?? '';
+			$cookie = (string)($headers['Cookie'] ?? '');
 			$names = ['PHPSESSID', 'sessionid', 'sid', 'SESSION', 'JSESSIONID', 'ASP.NET_SessionId'];
-			foreach ($names as $name) {
-				if (preg_match('/' . preg_quote($name) . '=([^;]+)/', $cookie, $m)) {
+			foreach ($names as $name)
+			{
+				if (preg_match('/' . preg_quote($name, '/') . '=([^;]+)/', $cookie, $m))
+				{
 					return $m[1];
 				}
 			}
@@ -277,6 +318,9 @@ readonly class RequestPackage
 				);
 		}
 
+		/**
+		 * @param array<string, mixed> $changes
+		 */
 		public function with_modified(array $changes): self
 		{
 			return new self(
@@ -317,7 +361,8 @@ readonly class RequestPackage
 		public function claims_modern_browser(): bool
 		{
 			$major = $this->ua_major ?? 0;
-			return match($this->ua_browser) {
+			return match($this->ua_browser)
+			{
 				'Chrome', 'Edge', 'Brave', 'Vivaldi', 'Opera', 'Chromium' => $major >= 100,
 				'Firefox' => $major >= 100,
 				'Safari' => $major >= 15,
@@ -337,7 +382,8 @@ readonly class RequestPackage
 			$headers = $this->headers_mixed;
 
 			// Explicit AJAX headers
-			if (($headers['X-Requested-With'] ?? '') === 'XMLHttpRequest') {
+			if (($headers['X-Requested-With'] ?? '') === 'XMLHttpRequest')
+			{
 				return true;
 			}
 
@@ -346,13 +392,15 @@ readonly class RequestPackage
 			$content_type = $headers['Content-Type'] ?? '';
 
 			if (str_contains($accept, 'application/json')
-				|| str_contains($content_type, 'application/json')) {
+				|| str_contains($content_type, 'application/json'))
+				{
 					return true;
 				}
 
 				// Fetch/XHR modern
 				if (($headers['Sec-Fetch-Mode'] ?? '') === 'cors'
-					|| ($headers['Sec-Fetch-Dest'] ?? '') === 'empty') {
+					|| ($headers['Sec-Fetch-Dest'] ?? '') === 'empty')
+					{
 						return true;
 					}
 

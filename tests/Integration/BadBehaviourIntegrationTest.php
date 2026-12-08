@@ -1,4 +1,7 @@
 <?php
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Integration;
 
 use BadBehaviour\Core\BadBehaviour;
@@ -17,10 +20,11 @@ class BadBehaviourIntegrationTest extends TestCase
 
 	protected function setUp(): void
 	{
-		$whitelistFile = __DIR__ . '/../../config/bb_whitelist.conf';
-		if (! file_exists($whitelistFile)) {
-			@mkdir(dirname($whitelistFile), 0755, true);
-			file_put_contents($whitelistFile, '');
+		$whitelist_file = __DIR__ . '/../../config/bb_whitelist.conf';
+		if (! file_exists($whitelist_file))
+		{
+			@mkdir(dirname($whitelist_file), 0755, true);
+			file_put_contents($whitelist_file, '');
 		}
 
 		$this->adapter = new GenericAdapter();
@@ -188,7 +192,8 @@ class BadBehaviourIntegrationTest extends TestCase
 		$bb = new BadBehaviour($config);
 
 		// First 5 requests allowed
-		for ($i = 0; $i < 5; $i ++) {
+		for ($i = 0; $i < 5; $i ++)
+		{
 			$result = $bb->run_test_package(RequestPackage::create_for_test('Mozilla/5.0', '192.0.2.100', 'GET', '/'));
 			$this->assertTrue($result->is_allowed(), "Request $i should be allowed");
 		}

@@ -18,7 +18,9 @@
  * Uses a fake cache (InMemoryCache) and deterministic clock/RNG so
  * tests are hermetic and fast — no network, no filesystem.
  */
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Integration;
 
 use BadBehaviour\Adapter\GenericAdapter;
@@ -40,15 +42,18 @@ use PHPUnit\Framework\TestCase;
 class InMemoryTestCache implements CacheInterface
 {
 
+	/** @var array<string, mixed> */
 	public array $store = [];
 
 	public function get(string $key): mixed
 	{
 		$entry = $this->store[$key] ?? null;
-		if ($entry === null) {
+		if ($entry === null)
+		{
 			return null;
 		}
-		if (isset($entry['expires']) && $entry['expires'] < time()) {
+		if (isset($entry['expires']) && $entry['expires'] < time())
+		{
 			unset($this->store[$key]);
 			return null;
 		}
@@ -86,11 +91,17 @@ class InMemoryTestCache implements CacheInterface
 		return $this->store["counter:$key"]['count'] ?? 0;
 	}
 
+	/**
+	 * @return array<string, mixed>|null
+	 */
 	public function get_behavior_profile(string $session_id): ?array
 	{
 		return $this->store["behavior:$session_id"] ?? null;
 	}
 
+	/**
+	 * @param array<string, mixed> $profile
+	 */
 	public function save_behavior_profile(string $session_id, array $profile, int $ttl): bool
 	{
 		$this->store["behavior:$session_id"] = $profile;
@@ -130,6 +141,9 @@ class OnDemandRefreshWiringTest extends TestCase
 	/**
 	 * Build a BadBehaviour with on-demand refresh enabled and the
 	 * in-memory cache injected via Configuration.
+	 */
+	/**
+	 * @param array<string, mixed> $overrides
 	 */
 	private function build_bb(array $overrides = []): BadBehaviour
 	{
@@ -320,6 +334,7 @@ class OnDemandRefreshWiringTest extends TestCase
 
 		// Peek should skip (probability gate)
 		$decision = $bb->peek_refresh_decision();
+		$this->assertNotNull($decision);
 		$this->assertFalse($decision->should_schedule);
 
 		// But force must still work
@@ -451,6 +466,7 @@ class OnDemandRefreshWiringTest extends TestCase
 
 		// Step 1: peek should schedule (probability 1/1 always fires)
 		$decision = $bb->peek_refresh_decision();
+		$this->assertNotNull($decision);
 		$this->assertTrue($decision->should_schedule);
 
 		// Step 2: register shutdown

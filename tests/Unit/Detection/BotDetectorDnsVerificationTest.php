@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Detection;
 
 use BadBehaviour\Bot\BotAction;
@@ -88,15 +90,18 @@ class BotDetectorDnsVerificationTest extends TestCase
 
 		$this->detector = new BotDetector($this->config, $this->adapter, $this->registry);
 
-		$this->detector->set_dns_resolvers(reverse: function (string $ip) {
+		$this->detector->set_dns_resolvers(reverse: function (string $ip)
+		{
 			$this->reverse_call_count ++;
-			return match ($ip) {
+			return match ($ip)
+			{
 				'1.2.3.4' => 'crawl-1-2-3.testbot.example.com',
 				'5.6.7.8' => 'spoofed.evil.com',
 				'2a03:2880::1' => 'crawl.testbot.example.com',
 				default => false
 			};
-		}, forward: function (string $host, int $type) {
+		}, forward: function (string $host, int $type)
+		{
 			$this->forward_call_count ++;
 			return [];
 		});
@@ -120,6 +125,7 @@ class BotDetectorDnsVerificationTest extends TestCase
 	public function test_cold_cache_legit_bot_verified_and_allowed(): void
 	{
 		$result = $this->detector->detect($this->make_package('1.2.3.4', 'TestBot/1.0'));
+		$this->assertNotNull($result);
 
 		$this->assertTrue($result->is_allowed(), 'Verified bot should be allowed');
 		$this->assertSame(1, $this->reverse_call_count, 'Reverse DNS should be called exactly once');
@@ -134,6 +140,7 @@ class BotDetectorDnsVerificationTest extends TestCase
 	public function test_cold_cache_spoofed_bot_blocked_and_cached_negative(): void
 	{
 		$result = $this->detector->detect($this->make_package('5.6.7.8', 'TestBot/1.0'));
+		$this->assertNotNull($result);
 
 		$this->assertTrue($result->is_blocked(), 'Spoofed bot should be blocked');
 
@@ -157,6 +164,7 @@ class BotDetectorDnsVerificationTest extends TestCase
 		];
 
 		$result = $this->detector->detect($this->make_package('1.2.3.4', 'TestBot/1.0'));
+		$this->assertNotNull($result);
 
 		$this->assertTrue($result->is_allowed());
 		$this->assertSame(0, $this->reverse_call_count, 'Warm cache must skip the DNS resolver entirely');
@@ -172,6 +180,7 @@ class BotDetectorDnsVerificationTest extends TestCase
 		];
 
 		$result = $this->detector->detect($this->make_package('1.2.3.4', 'TestBot/1.0'));
+		$this->assertNotNull($result);
 
 		$this->assertTrue($result->is_allowed(), 'After expiry, re-verification must run and the bot must pass now');
 		$this->assertSame(1, $this->reverse_call_count, 'Expired cache must trigger a fresh DNS lookup');
@@ -183,6 +192,7 @@ class BotDetectorDnsVerificationTest extends TestCase
 	public function test_ipv6_bot_uses_binary_cache_key(): void
 	{
 		$result = $this->detector->detect($this->make_package('2a03:2880::1', 'TestBot/1.0'));
+		$this->assertNotNull($result);
 
 		$this->assertTrue($result->is_allowed());
 
@@ -191,6 +201,7 @@ class BotDetectorDnsVerificationTest extends TestCase
 		// (e.g., '2a03:2880::1' vs '2a03:2880:0:0:0:0:0:1') must
 		// produce identical cache keys.
 		$bin = inet_pton('2a03:2880::1');
+		$this->assertNotFalse($bin);
 		$expected_key = 'bb:dns_verify:' . bin2hex($bin) . ':testbot.example.com';
 		$this->assertArrayHasKey($expected_key, $this->adapter->cache, 'IPv6 cache key must use binary (inet_pton) form');
 	}
@@ -219,15 +230,18 @@ class BotDetectorDnsVerificationTest extends TestCase
 		], $adapter);
 
 		$detector = new BotDetector($disabled_config, $adapter, $this->registry);
-		$detector->set_dns_resolvers(reverse: function () {
+		$detector->set_dns_resolvers(reverse: function ()
+		{
 			$this->reverse_call_count ++;
 			return false;
-		}, forward: function () {
+		}, forward: function ()
+		{
 			$this->forward_call_count ++;
 			return [];
 		});
 
 		$result = $detector->detect($this->make_package('1.2.3.4', 'TestBot/1.0'));
+		$this->assertNotNull($result);
 
 		$this->assertSame(0, $this->reverse_call_count, 'Kill switch must skip DNS even if resolver is set');
 		// Search engine without IP match + no DNS verification → BLOCKED
@@ -259,6 +273,7 @@ class BotDetectorDnsVerificationTest extends TestCase
 		]);
 
 		$result = $detector->detect($this->make_package('1.2.3.4', 'TestBot/1.0'));
+		$this->assertNotNull($result);
 
 		$this->assertTrue($result->is_allowed(), 'Strict mode with matching A record must accept');
 	}
@@ -280,6 +295,7 @@ class BotDetectorDnsVerificationTest extends TestCase
 		);
 
 		$result = $detector->detect($this->make_package('1.2.3.4', 'TestBot/1.0'));
+		$this->assertNotNull($result);
 
 		$this->assertTrue($result->is_blocked(), 'Strict mode with empty A record must reject (PTR spoof protection)');
 	}
@@ -301,11 +317,12 @@ class BotDetectorDnsVerificationTest extends TestCase
 		], $adapter);
 
 		$detector = new BotDetector($strict_config, $adapter, $this->registry);
-		$detector->set_dns_resolvers(reverse: fn (string $ip) => $ip === '2a03:2880::1' ? 'crawl.testbot.example.com' : false, 
+		$detector->set_dns_resolvers(reverse: fn (string $ip) => $ip === '2a03:2880::1' ? 'crawl.testbot.example.com' : false,
 			// Empty AAAA record → strict mode rejects
 			forward: fn () => []);
 
 		$result = $detector->detect($this->make_package('2a03:2880::1', 'TestBot/1.0'));
+		$this->assertNotNull($result);
 
 		$this->assertTrue($result->is_blocked(), 'Strict mode must reject IPv6 without matching AAAA record');
 	}
@@ -317,20 +334,24 @@ class BotDetectorDnsVerificationTest extends TestCase
 	{
 		// First detect uses the original (benign) resolver.
 		$result1 = $this->detector->detect($this->make_package('1.2.3.4', 'TestBot/1.0'));
+		$this->assertNotNull($result1);
 		$this->assertTrue($result1->is_allowed());
 		$this->assertSame(1, $this->reverse_call_count);
 
 		// Swap to a malicious resolver that returns evil.com.
-		$this->detector->set_dns_resolvers(reverse: function (string $ip) {
+		$this->detector->set_dns_resolvers(reverse: function (string $ip)
+		{
 			$this->reverse_call_count ++;
 			return 'evil.com';
-		}, forward: function (string $host, int $type) {
+		}, forward: function (string $host, int $type)
+		{
 			$this->forward_call_count ++;
 			return [];
 		});
 
 		// Different IP → fresh lookup → spoofed → blocked
 		$result2 = $this->detector->detect($this->make_package('9.9.9.9', 'TestBot/1.0'));
+		$this->assertNotNull($result2);
 		$this->assertTrue($result2->is_blocked(), 'After swapping to a malicious resolver, IPs must be blocked');
 		$this->assertSame(2, $this->reverse_call_count);
 	}
@@ -340,7 +361,7 @@ class BotDetectorDnsVerificationTest extends TestCase
 		// First request populates the in-request cache (via warm
 		// adapter cache from setUp).
 		$adapter = new InMemoryAdapterStub();
-		$cache_key = 'bb:dns_verify:' . bin2hex(inet_pton('1.2.3.4')) . ':testbot.example.com';
+		$cache_key = $this->cache_key_for('1.2.3.4', 'testbot.example.com');
 		$adapter->cache[$cache_key] = [
 			'value' => true,
 			'expires' => time() + 3600,
@@ -355,7 +376,7 @@ class BotDetectorDnsVerificationTest extends TestCase
 
 		// (We can't easily reach the per-request cache state from here,
 		// so this test is a smoke check that the setter doesn't throw.)
-		$this->assertTrue(true);
+		$this->assertArrayHasKey($cache_key, $adapter->cache, 'swapping resolvers must not wipe the shared adapter cache');
 	}
 
 	// ========================================================================
@@ -379,7 +400,7 @@ class BotDetectorDnsVerificationTest extends TestCase
 				'facebook.com',
 				'fbcdn.net',
 				'amazonaws.com'
-			], 
+			],
 				// SEARCH_ENGINE so verified bots are ALLOWED.
 				// (AI_CRAWLER would challenge by default — out of scope.)
 				category: BotCategory::SEARCH_ENGINE, robots_txt_token: 'MultiBot', default_action: BotAction::ALLOW)
@@ -397,15 +418,18 @@ class BotDetectorDnsVerificationTest extends TestCase
 		$detector = new BotDetector($config, $adapter, $registry);
 
 		$reverse_calls = [];
-		$detector->set_dns_resolvers(reverse: function (string $ip) use (&$reverse_calls) {
+		$detector->set_dns_resolvers(reverse: function (string $ip) use (&$reverse_calls)
+		{
 			$reverse_calls[] = $ip;
-			return match ($ip) {
+			return match ($ip)
+			{
 				'1.2.3.4' => 'meta-crawler.facebook.com',
 				default => false
 			};
 		}, forward: fn () => []);
 
 		$result = $detector->detect(RequestPackage::create_for_test(user_agent: 'MultiBot/1.0', ip: '1.2.3.4', method: 'GET', uri: '/test'));
+		$this->assertNotNull($result);
 
 		$this->assertTrue($result->is_allowed(), 'IP matching first suffix must be allowed');
 		$this->assertSame([
@@ -445,16 +469,19 @@ class BotDetectorDnsVerificationTest extends TestCase
 		$detector = new BotDetector($config, $adapter, $registry);
 
 		$reverse_calls = [];
-		$detector->set_dns_resolvers(reverse: function (string $ip) use (&$reverse_calls) {
+		$detector->set_dns_resolvers(reverse: function (string $ip) use (&$reverse_calls)
+		{
 			$reverse_calls[] = $ip;
 			// Resolves to a host matching the 3rd suffix only
-			return match ($ip) {
+			return match ($ip)
+			{
 				'1.2.3.4' => 'meta-crawler.amazonaws.com',
 				default => false
 			};
 		}, forward: fn () => []);
 
 		$result = $detector->detect(RequestPackage::create_for_test(user_agent: 'MetaBot/1.0', ip: '1.2.3.4', method: 'GET', uri: '/test'));
+		$this->assertNotNull($result);
 
 		$this->assertTrue($result->is_allowed(), 'IP matching later suffix must be allowed');
 		$this->assertCount(1, $reverse_calls, 'Per-IP PTR caching: only ONE reverse lookup needed regardless of suffix count');
@@ -492,26 +519,31 @@ class BotDetectorDnsVerificationTest extends TestCase
 
 		$detector = new BotDetector($config, $adapter, $registry);
 
-		$detector->set_dns_resolvers(reverse: function (string $ip) {
+		$detector->set_dns_resolvers(reverse: function (string $ip)
+		{
 			// PTR resolves to a host matching NONE of the suffixes
-			return match ($ip) {
+			return match ($ip)
+			{
 				'1.2.3.4' => 'spoofed-host.evil.com',
 				default => false
 			};
 		}, forward: fn () => []);
 
 		$result = $detector->detect(RequestPackage::create_for_test(user_agent: 'MultiBot/1.0', ip: '1.2.3.4', method: 'GET', uri: '/test'));
+		$this->assertNotNull($result);
 
 		$this->assertTrue($result->is_blocked(), 'IP matching no suffix must be blocked');
 
 		// Each suffix must have its own negative cache entry
 		// (independent from per-IP PTR cache).
 		$bin = inet_pton('1.2.3.4');
+		$this->assertNotFalse($bin);
 		foreach ([
 			'facebook.com',
 			'fbcdn.net',
 			'amazonaws.com'
-		] as $suffix) {
+		] as $suffix)
+		{
 			$key = 'bb:dns_verify:' . bin2hex($bin) . ':' . $suffix;
 			$this->assertArrayHasKey($key, $adapter->cache, "Negative cache entry for suffix '{$suffix}' must exist");
 			$this->assertFalse($adapter->cache[$key]['value'], "Cache entry for '{$suffix}' must be negative (false)");
@@ -530,6 +562,7 @@ class BotDetectorDnsVerificationTest extends TestCase
 	{
 		// Pre-populate cache: (1.2.3.4, facebook.com) → negative
 		$bin = inet_pton('1.2.3.4');
+		$this->assertNotFalse($bin);
 		$adapter = new InMemoryAdapterStub();
 		$adapter->cache['bb:dns_verify:' . bin2hex($bin) . ':facebook.com'] = [
 			'value' => false,
@@ -557,14 +590,17 @@ class BotDetectorDnsVerificationTest extends TestCase
 		$detector = new BotDetector($config, $adapter, $registry);
 
 		// PTR now resolves to amazonaws.com — but facebook.com cache is negative.
-		$detector->set_dns_resolvers(reverse: function (string $ip) {
-			return match ($ip) {
+		$detector->set_dns_resolvers(reverse: function (string $ip)
+		{
+			return match ($ip)
+			{
 				'1.2.3.4' => 'crawler.amazonaws.com',
 				default => false
 			};
 		}, forward: fn () => []);
 
 		$result = $detector->detect(RequestPackage::create_for_test(user_agent: 'MultiBot/1.0', ip: '1.2.3.4', method: 'GET', uri: '/test'));
+		$this->assertNotNull($result);
 
 		$this->assertTrue($result->is_allowed(), 'Negative cache on facebook.com must NOT prevent verification on amazonaws.com');
 	}
@@ -600,12 +636,14 @@ class BotDetectorDnsVerificationTest extends TestCase
 		$detector = new BotDetector($config, $adapter, $registry);
 
 		$reverse_calls = [];
-		$detector->set_dns_resolvers(reverse: function (string $ip) use (&$reverse_calls) {
+		$detector->set_dns_resolvers(reverse: function (string $ip) use (&$reverse_calls)
+		{
 			$reverse_calls[] = $ip;
 			return 'whatever.com';
 		}, forward: fn () => []);
 
 		$result = $detector->detect(RequestPackage::create_for_test(user_agent: 'Unconfigured/1.0', ip: '1.2.3.4', method: 'GET', uri: '/test'));
+		$this->assertNotNull($result);
 
 		$this->assertCount(0, $reverse_calls, 'Empty dns_suffixes must NOT trigger any reverse DNS call');
 		$this->assertTrue($result->is_blocked(), 'Search engine without IP match + empty suffixes must be blocked ' . '(regression guard against off-by-one in the loop)');
@@ -626,13 +664,18 @@ class BotDetectorDnsVerificationTest extends TestCase
 		// Pre-populate: (1.2.3.4, facebook.com) → positive
 		// Pre-populate: PTR cache for 1.2.3.4 → some-host
 		$bin = inet_pton('1.2.3.4');
+		$this->assertNotFalse($bin);
 		$adapter = new InMemoryAdapterStub();
 		$adapter->cache['bb:dns_verify:' . bin2hex($bin) . ':facebook.com'] = [
 			'value' => true,
 			'expires' => time() + 3600,
 			'fetched' => time()
 		];
-		$adapter->cache['bb:reverse_dns:' . bin2hex($bin)] = 'cached.facebook.com';
+		$adapter->cache['bb:reverse_dns:' . bin2hex($bin)] = [
+			'value' => 'cached.facebook.com',
+			'expires' => time() + 3600,
+			'fetched' => time()
+		];
 
 		$registry = new InMemoryRegistry([
 			'multibot' => new BotDefinition(id: 'multibot', name: 'Multi Suffix Bot', user_agent_patterns: [
@@ -655,12 +698,14 @@ class BotDetectorDnsVerificationTest extends TestCase
 		$detector = new BotDetector($config, $adapter, $registry);
 
 		$reverse_calls = [];
-		$detector->set_dns_resolvers(reverse: function (string $ip) use (&$reverse_calls) {
+		$detector->set_dns_resolvers(reverse: function (string $ip) use (&$reverse_calls)
+		{
 			$reverse_calls[] = $ip;
 			return 'should.not.be.called';
 		}, forward: fn () => []);
 
 		$result = $detector->detect(RequestPackage::create_for_test(user_agent: 'MultiBot/1.0', ip: '1.2.3.4', method: 'GET', uri: '/test'));
+		$this->assertNotNull($result);
 
 		$this->assertCount(0, $reverse_calls, 'Warm caches (both PTR and per-suffix) must short-circuit all DNS');
 		$this->assertTrue($result->is_allowed());

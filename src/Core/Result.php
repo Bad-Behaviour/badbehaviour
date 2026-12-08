@@ -9,6 +9,9 @@ use BadBehaviour\Util\RequestPackage;
 
 readonly class Result
 {
+	/**
+	 * @param array<string, mixed> $metadata
+	 */
 	public function __construct(
 		public ResultCode $code,
 		public string $message = '',
@@ -26,12 +29,17 @@ readonly class Result
 		 * place that sets this to MONITORED in monitor-only mode.
 		 */
 		public EnforcementAction $enforcement = EnforcementAction::ENFORCED,
-	) {}
+	)
+	{
+	}
 
 	// =====================================================================
 	// Factory methods
 	// =====================================================================
 
+	/**
+	 * @param array<string, mixed> $metadata
+	 */
 	public static function allow(?RequestPackage $package = null, array $metadata = []): self
 	{
 		return new self(
@@ -43,12 +51,16 @@ readonly class Result
 			);
 	}
 
+	/**
+	 * @param array<string, mixed> $metadata
+	 */
 	public static function block(
 		ResultCode $code,
 		string $message,
 		RequestPackage $package,
 		array $metadata = []
-	): self {
+	): self
+	{
 		return new self(
 			$code,
 			$message,
@@ -59,12 +71,16 @@ readonly class Result
 		);
 	}
 
+	/**
+	 * @param array<string, mixed> $metadata
+	 */
 	public static function challenge(
 		ResultCode $code,
 		string $message,
 		RequestPackage $package,
 		array $metadata = []
-	): self {
+	): self
+	{
 		return new self(
 			$code,
 			$message,
@@ -251,6 +267,8 @@ readonly class Result
 
 	/**
 	 * Serialize the result to an associative array.
+	 *
+	 * @return array<string, mixed>
 	 */
 	public function to_array(): array
 	{
@@ -295,7 +313,8 @@ readonly class Result
 	{
 		$ip_parts = explode('.', $package->ip);
 		$ip_hex = '';
-		foreach ($ip_parts as $octet) {
+		foreach ($ip_parts as $octet)
+		{
 			$ip_hex .= str_pad(dechex((int)$octet), 2, '0', STR_PAD_LEFT);
 		}
 		$key_part = substr(hash('sha256', $package->user_agent . $package->request_uri), 0, 8);

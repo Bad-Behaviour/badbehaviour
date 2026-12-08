@@ -22,7 +22,8 @@ function check(bool $cond, string $msg): bool
 {
 	global $all_passed, $check_num;
 	$check_num++;
-	if ($cond) {
+	if ($cond)
+	{
 		echo "  ✓ $msg\n";
 		return true;
 	}
@@ -65,12 +66,14 @@ $actual = [
 	'allowed'   => $config->allowed_bot_categories,
 ];
 
-foreach ($expected as $key => $want) {
+foreach ($expected as $key => $want)
+{
 	check($actual[$key] === $want, "property $key = " . json_encode($want));
 }
 
 $round_tripped = $config->to_array()['bot_categories'] ?? [];
-foreach ($expected as $key => $want) {
+foreach ($expected as $key => $want)
+{
 	check(
 		($round_tripped[$key] ?? null) === $want,
 		"to_array() bot_categories.$key = " . json_encode($want)
@@ -123,9 +126,11 @@ check(
 	"typo 'dynamc_ip_ranges.enabled' flagged"
 );
 
-if (!empty($unknown)) {
+if (!empty($unknown))
+{
 	echo "  Unknown keys detected:\n";
-	foreach (array_keys($unknown) as $key) {
+	foreach (array_keys($unknown) as $key)
+	{
 		echo "	- '$key'\n";
 	}
 }
@@ -139,9 +144,11 @@ header_line('4. Library diagnostics');
 
 $config_path = __DIR__ . '/../config/bb_config.php';
 $user_config = [];
-if (file_exists($config_path)) {
+if (file_exists($config_path))
+{
 	$user_config = require $config_path;
-	if (!is_array($user_config)) {
+	if (!is_array($user_config))
+	{
 		$user_config = [];
 		echo "  ⚠ bb_config.php did not return an array; using defaults\n";
 	}
@@ -180,7 +187,8 @@ $flags = [
 
 $enabled_count = 0;
 $disabled_count = 0;
-foreach ($flags as $name => $value) {
+foreach ($flags as $name => $value)
+{
 	$marker = $value ? '🟢 ON ' : '⚫ OFF';
 	echo sprintf("  %s  %s\n", $marker, $name);
 	$value ? $enabled_count++ : $disabled_count++;
@@ -201,12 +209,17 @@ $overrides = [
 ];
 
 $has_any = false;
-foreach ($overrides as $action => $cats) {
-	if (empty($cats)) continue;
+foreach ($overrides as $action => $cats)
+{
+	if (empty($cats))
+	{
+		continue;
+	}
 	$has_any = true;
 	echo "  $action: " . implode(', ', $cats) . "\n";
 }
-if (!$has_any) {
+if (!$has_any)
+{
 	echo "  (no category overrides configured — using defaults)\n";
 }
 
@@ -243,7 +256,8 @@ echo "\n=== Summary ===\n";
 echo "  Checks run: $check_num\n";
 echo "  Result:	 " . ($all_passed ? "✓ PASS" : "✗ FAIL") . "\n";
 
-if (!$all_passed) {
+if (!$all_passed)
+{
 	echo "\nOne or more smoke tests failed.\n";
 	echo "Run 'php bin/test-config-schema.php' for detailed schema checks.\n";
 	exit(1);

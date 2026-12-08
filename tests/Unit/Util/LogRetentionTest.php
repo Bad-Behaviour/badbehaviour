@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Util;
 
 use BadBehaviour\Configuration;
@@ -25,19 +27,19 @@ final class LogRetentionTest extends TestCase
 	/**
 	 * Fixed clock for deterministic time arithmetic.
 	 */
-	private int $fixedNow = 1_700_000_000;
+	private int $fixed_now = 1_700_000_000;
 
 	/**
 	 * Fixed RNG that always rolls the requested outcome.
 	 */
-	private bool $rngRollsOne = true;
+	private bool $rng_rolls_one = true;
 
 	protected function setUp(): void
 	{
 		parent::setUp();
 		ErrorReporter::reset();
 		$this->adapter = new RetentionTestAdapter();
-		$this->config = $this->makeConfig();
+		$this->config = $this->make_config();
 	}
 
 	protected function tearDown(): void
@@ -46,7 +48,10 @@ final class LogRetentionTest extends TestCase
 		parent::tearDown();
 	}
 
-	private function makeConfig(array $overrides = []): Configuration
+	/**
+	 * @param array<string, mixed> $overrides
+	 */
+	private function make_config(array $overrides = []): Configuration
 	{
 		return Configuration::from_array(array_merge([
 			'log_retention' => [
@@ -60,9 +65,9 @@ final class LogRetentionTest extends TestCase
 		], $overrides));
 	}
 
-	private function makeRetention(?int $chunk_size = null, ?float $max_total_seconds = null): LogRetention
+	private function make_retention(?int $chunk_size = null, ?float $max_total_seconds = null): LogRetention
 	{
-		return new LogRetention(adapter: $this->adapter, config: $this->config, cache: $this->adapter, chunk_size: $chunk_size ?? 10000, max_total_seconds: $max_total_seconds ?? 0.5, clock: fn () => $this->fixedNow, rng: fn (int $min, int $max) => $this->rngRollsOne ? 1 : $max);
+		return new LogRetention(adapter: $this->adapter, config: $this->config, cache: $this->adapter, chunk_size: $chunk_size ?? 10000, max_total_seconds: $max_total_seconds ?? 0.5, clock: fn () => $this->fixed_now, rng: fn (int $min, int $max) => $this->rng_rolls_one ? 1 : $max);
 	}
 
 	// ========================================================================
@@ -71,12 +76,12 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function disabled_by_default_skips_all_gates(): void
 	{
-		$this->config = $this->makeConfig([
+		$this->config = $this->make_config([
 			'log_retention' => [
 				'enabled' => false
 			]
 		]);
-		$retention = $this->makeRetention();
+		$retention = $this->make_retention();
 
 		$decision = $retention->maybe_cleanup();
 
@@ -87,12 +92,12 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function force_cleanup_now_returns_null_when_disabled(): void
 	{
-		$this->config = $this->makeConfig([
+		$this->config = $this->make_config([
 			'log_retention' => [
 				'enabled' => false
 			]
 		]);
-		$retention = $this->makeRetention();
+		$retention = $this->make_retention();
 
 		$this->assertNull($retention->force_cleanup_now());
 		$this->assertFalse($retention->was_invoked());
@@ -104,22 +109,22 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function gate1_skips_when_rng_does_not_roll_one(): void
 	{
-		$this->rngRollsOne = false; // RNG returns max → roll != 1
-		$retention = $this->makeRetention();
+		$this->rng_rolls_one = false; // RNG returns max → roll != 1
+		$retention = $this->make_retention();
 
 		$decision = $retention->maybe_cleanup();
 
 		$this->assertFalse($decision->should_cleanup);
 		$this->assertSame('probability', $decision->reason);
 		// Locks must NOT have been touched on a probability-skip.
-		$this->assertFalse($this->adapter->cacheHas(LogRetention::CACHE_KEY_LOCK));
+		$this->assertFalse($this->adapter->cache_has(LogRetention::CACHE_KEY_LOCK));
 	}
 
 	#[Test]
 	public function gate1_fires_when_rng_rolls_one(): void
 	{
-		$this->rngRollsOne = true;
-		$retention = $this->makeRetention();
+		$this->rng_rolls_one = true;
+		$retention = $this->make_retention();
 
 		$decision = $retention->maybe_cleanup();
 
@@ -134,10 +139,10 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function gate2_skips_when_lock_is_held(): void
 	{
-		$this->rngRollsOne = true;
-		$this->adapter->seedCache(LogRetention::CACHE_KEY_LOCK, $this->fixedNow, 600);
+		$this->rng_rolls_one = true;
+		$this->adapter->seed_cache(LogRetention::CACHE_KEY_LOCK, $this->fixed_now, 600);
 
-		$retention = $this->makeRetention();
+		$retention = $this->make_retention();
 		$decision = $retention->maybe_cleanup();
 
 		$this->assertFalse($decision->should_cleanup);
@@ -148,7 +153,8 @@ final class LogRetentionTest extends TestCase
 	public function gate2_returns_cooldown_when_no_cache_available(): void
 	{
 		// Adapter without CacheInterface → no mutex possible.
-		$noCacheAdapter = new class() implements \BadBehaviour\Core\Interfaces\AdapterInterface {
+		$no_cache_adapter = new class() implements \BadBehaviour\Core\Interfaces\AdapterInterface
+		{
 
 			public function get_settings(): array
 			{
@@ -159,7 +165,13 @@ final class LogRetentionTest extends TestCase
 
 			public function get_whitelist(): array
 			{
-				return [];
+				return [
+					'ip' => [],
+					'useragent' => [],
+					'url' => [],
+					'asn' => [],
+					'country' => []
+				];
 			}
 
 			public function get_email(): string
@@ -253,14 +265,15 @@ final class LogRetentionTest extends TestCase
 				string $mode,
 				int $chunk_size,
 				int $max_rows
-				): ?string {
+				): ?string
+				{
 					// No-cache test adapter — no real DB, no real SQL. Returning null
 					// tells LogRetention to skip the chunk (per the interface contract).
 					return null;
 			}
 		};
 
-		$retention = new LogRetention(adapter: $noCacheAdapter, config: $this->config, cache: null, clock: fn () => $this->fixedNow, rng: fn () => 1);
+		$retention = new LogRetention(adapter: $no_cache_adapter, config: $this->config, cache: null, clock: fn () => $this->fixed_now, rng: fn () => 1);
 
 		$decision = $retention->maybe_cleanup();
 
@@ -274,11 +287,11 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function gate3_skips_when_last_run_was_recent(): void
 	{
-		$this->rngRollsOne = true;
+		$this->rng_rolls_one = true;
 		// Last cleanup 1 hour ago — well within 6h cooldown.
-		$this->adapter->seedCache(LogRetention::CACHE_KEY_LAST_RUN, $this->fixedNow - 3600, 86400);
+		$this->adapter->seed_cache(LogRetention::CACHE_KEY_LAST_RUN, $this->fixed_now - 3600, 86400);
 
-		$retention = $this->makeRetention();
+		$retention = $this->make_retention();
 		$decision = $retention->maybe_cleanup();
 
 		$this->assertFalse($decision->should_cleanup);
@@ -288,11 +301,11 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function gate3_fires_when_last_run_is_stale(): void
 	{
-		$this->rngRollsOne = true;
+		$this->rng_rolls_one = true;
 		// Last cleanup 7 hours ago — past the 6h floor.
-		$this->adapter->seedCache(LogRetention::CACHE_KEY_LAST_RUN, $this->fixedNow - (7 * 3600), 86400);
+		$this->adapter->seed_cache(LogRetention::CACHE_KEY_LAST_RUN, $this->fixed_now - (7 * 3600), 86400);
 
-		$retention = $this->makeRetention();
+		$retention = $this->make_retention();
 		$decision = $retention->maybe_cleanup();
 
 		$this->assertNotSame('fresh', $decision->reason);
@@ -302,9 +315,9 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function gate3_treats_absent_cache_as_cold_start(): void
 	{
-		$this->rngRollsOne = true;
+		$this->rng_rolls_one = true;
 		// No CACHE_KEY_LAST_RUN → cold start.
-		$retention = $this->makeRetention();
+		$retention = $this->make_retention();
 		$decision = $retention->maybe_cleanup();
 
 		$this->assertTrue($decision->should_cleanup);
@@ -315,12 +328,12 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function gate3_treats_far_future_timestamp_as_cold_start(): void
 	{
-		$this->rngRollsOne = true;
+		$this->rng_rolls_one = true;
 		// Future timestamp (clock skew bug) → treated as malformed.
-		$this->adapter->seedCache(LogRetention::CACHE_KEY_LAST_RUN, $this->fixedNow + 86400, // 1 day in the future
+		$this->adapter->seed_cache(LogRetention::CACHE_KEY_LAST_RUN, $this->fixed_now + 86400, // 1 day in the future
 		86400);
 
-		$retention = $this->makeRetention();
+		$retention = $this->make_retention();
 		$decision = $retention->maybe_cleanup();
 
 		// Far-future → compute_last_run_age returns null → cold start path.
@@ -331,9 +344,9 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function gate3_treats_zero_or_negative_timestamp_as_cold_start(): void
 	{
-		$this->rngRollsOne = true;
-		$this->adapter->seedCache(LogRetention::CACHE_KEY_LAST_RUN, 0, 86400);
-		$retention = $this->makeRetention();
+		$this->rng_rolls_one = true;
+		$this->adapter->seed_cache(LogRetention::CACHE_KEY_LAST_RUN, 0, 86400);
+		$retention = $this->make_retention();
 
 		$decision = $retention->maybe_cleanup();
 
@@ -344,9 +357,9 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function gate3_treats_non_numeric_timestamp_as_cold_start(): void
 	{
-		$this->rngRollsOne = true;
-		$this->adapter->seedCache(LogRetention::CACHE_KEY_LAST_RUN, 'not-a-number', 86400);
-		$retention = $this->makeRetention();
+		$this->rng_rolls_one = true;
+		$this->adapter->seed_cache(LogRetention::CACHE_KEY_LAST_RUN, 'not-a-number', 86400);
+		$retention = $this->make_retention();
 
 		$decision = $retention->maybe_cleanup();
 
@@ -360,9 +373,9 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function gate4_skips_when_lock_acquisition_fails(): void
 	{
-		$this->rngRollsOne = true;
+		$this->rng_rolls_one = true;
 		// Make cache->set fail by using a cache that throws.
-		$throwingCache = $this->adapter;
+		$throwing_cache = $this->adapter;
 		// Override set() via a small wrapper — use a separate stub.
 		// For simplicity, we use the in-memory adapter but make set() return false.
 		// Instead, we directly test the lock-acquisition failure path
@@ -370,10 +383,11 @@ final class LogRetentionTest extends TestCase
 		// and expecting Gate 4 to succeed.
 
 		// Easier: use a separate cache-only failure simulation.
-		$failingAdapter = new RetentionTestAdapter();
-		$failingAdapter->queryReturnsTrue = false;
+		$failing_adapter = new RetentionTestAdapter();
+		$failing_adapter->query_returns_true = false;
 		// Override set to fail by injecting a wrapper:
-		$retention = new LogRetention(adapter: $failingAdapter, config: $this->config, cache: new class() implements \BadBehaviour\Core\Interfaces\CacheInterface {
+		$retention = new LogRetention(adapter: $failing_adapter, config: $this->config, cache: new class() implements \BadBehaviour\Core\Interfaces\CacheInterface
+		{
 
 			public function get(string $k): mixed
 			{
@@ -409,7 +423,7 @@ final class LogRetentionTest extends TestCase
 			{
 				return true;
 			}
-		}, clock: fn () => $this->fixedNow, rng: fn () => 1);
+		}, clock: fn () => $this->fixed_now, rng: fn () => 1);
 
 		$decision = $retention->maybe_cleanup();
 
@@ -420,12 +434,12 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function lock_is_acquired_on_successful_decision(): void
 	{
-		$this->rngRollsOne = true;
-		$retention = $this->makeRetention();
+		$this->rng_rolls_one = true;
+		$retention = $this->make_retention();
 		$retention->maybe_cleanup();
 
 		// Decision was 'cold_start' → schedule path → lock must be set.
-		$this->assertTrue($this->adapter->cacheHas(LogRetention::CACHE_KEY_LOCK));
+		$this->assertTrue($this->adapter->cache_has(LogRetention::CACHE_KEY_LOCK));
 	}
 
 	// ========================================================================
@@ -434,11 +448,11 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function decision_returns_correct_shape_on_schedule(): void
 	{
-		$this->rngRollsOne = true;
+		$this->rng_rolls_one = true;
 		// 7h since last run (past 6h floor)
-		$this->adapter->seedCache(LogRetention::CACHE_KEY_LAST_RUN, $this->fixedNow - (7 * 3600), 86400);
+		$this->adapter->seed_cache(LogRetention::CACHE_KEY_LAST_RUN, $this->fixed_now - (7 * 3600), 86400);
 
-		$retention = $this->makeRetention();
+		$retention = $this->make_retention();
 		$decision = $retention->maybe_cleanup();
 
 		$this->assertTrue($decision->should_cleanup);
@@ -450,8 +464,8 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function decision_skip_has_null_metadata(): void
 	{
-		$this->rngRollsOne = false;
-		$retention = $this->makeRetention();
+		$this->rng_rolls_one = false;
+		$retention = $this->make_retention();
 		$decision = $retention->maybe_cleanup();
 
 		$this->assertFalse($decision->should_cleanup);
@@ -479,12 +493,13 @@ final class LogRetentionTest extends TestCase
 	public function do_cleanup_emits_age_based_delete(): void
 	{
 		// Probe returns newest = 10 days ago, total = 500 rows.
-		$ten_days_ago = $this->fixedNow - (10 * 86400);
-		$this->adapter = new RetentionTestAdapter(logTable: 'bad_behaviour', probeNewest: $ten_days_ago, probeTotal: 500);
-		$this->config = $this->makeConfig();
+		$ten_days_ago = $this->fixed_now - (10 * 86400);
+		$this->adapter = new RetentionTestAdapter(log_table: 'bad_behaviour', probe_newest: $ten_days_ago, probe_total: 500);
+		$this->config = $this->make_config();
 
-		$retention = $this->makeRetention();
+		$retention = $this->make_retention();
 		$result = $retention->force_cleanup_now();
+		$this->assertNotNull($result);
 
 		$this->assertInstanceOf(RetentionResult::class, $result);
 		$this->assertSame('bad_behaviour', $result->log_table);
@@ -493,13 +508,15 @@ final class LogRetentionTest extends TestCase
 		$this->assertNull($result->error);
 
 		// Verify the SQL shape: DELETE FROM bad_behaviour WHERE date < cutoff
-		$this->assertCount(1, $this->adapter->queryLog);
-		$sql = $this->adapter->queryLog[0];
+		$this->assertCount(1, $this->adapter->query_log);
+		$sql = $this->adapter->query_log[0];
 		$this->assertStringStartsWith('DELETE FROM `bad_behaviour` WHERE `date` < ', $sql);
 
 		// Cutoff should be newest - 7*86400 (i.e. 3 days after ten_days_ago).
 		$expected_cutoff = $ten_days_ago - (7 * 86400);
-		$this->assertStringContainsString((string) $expected_cutoff, $sql);
+		// The adapter owns the SQL and formats the cutoff for its column
+		// type — the log table stores `date` as a UTC DATETIME string.
+		$this->assertStringContainsString(gmdate('Y-m-d H:i:s', $expected_cutoff), $sql);
 		$this->assertSame($expected_cutoff, $result->cutoff_computed);
 	}
 
@@ -507,13 +524,14 @@ final class LogRetentionTest extends TestCase
 	public function do_cleanup_uses_time_anchor_when_probe_returns_null(): void
 	{
 		// No probe data → cutoff = now - 7 days.
-		$this->adapter = new RetentionTestAdapter(probeNewest: null, probeTotal: 0);
-		$this->config = $this->makeConfig();
-		$retention = $this->makeRetention();
+		$this->adapter = new RetentionTestAdapter(probe_newest: null, probe_total: 0);
+		$this->config = $this->make_config();
+		$retention = $this->make_retention();
 
 		$result = $retention->force_cleanup_now();
+		$this->assertNotNull($result);
 
-		$expected_cutoff = $this->fixedNow - (7 * 86400);
+		$expected_cutoff = $this->fixed_now - (7 * 86400);
 		$this->assertSame($expected_cutoff, $result->cutoff_computed);
 	}
 
@@ -521,12 +539,13 @@ final class LogRetentionTest extends TestCase
 	public function do_cleanup_handles_iso_string_date_from_probe(): void
 	{
 		// Probe returns DATETIME-style string.
-		$iso = gmdate('Y-m-d H:i:s', $this->fixedNow - (10 * 86400));
-		$this->adapter = new RetentionTestAdapter(probeNewest: $iso, probeTotal: 100);
-		$this->config = $this->makeConfig();
-		$retention = $this->makeRetention();
+		$iso = gmdate('Y-m-d H:i:s', $this->fixed_now - (10 * 86400));
+		$this->adapter = new RetentionTestAdapter(probe_newest: $iso, probe_total: 100);
+		$this->config = $this->make_config();
+		$retention = $this->make_retention();
 
 		$result = $retention->force_cleanup_now();
+		$this->assertNotNull($result);
 
 		$expected_newest = strtotime($iso);
 		$expected_cutoff = $expected_newest - (7 * 86400);
@@ -537,13 +556,14 @@ final class LogRetentionTest extends TestCase
 	public function do_cleanup_handles_unparseable_probe_string(): void
 	{
 		// Garbage probe → falls back to time()-anchor.
-		$this->adapter = new RetentionTestAdapter(probeNewest: 'NOT-A-DATE', probeTotal: 0);
-		$this->config = $this->makeConfig();
-		$retention = $this->makeRetention();
+		$this->adapter = new RetentionTestAdapter(probe_newest: 'NOT-A-DATE', probe_total: 0);
+		$this->config = $this->make_config();
+		$retention = $this->make_retention();
 
 		$result = $retention->force_cleanup_now();
+		$this->assertNotNull($result);
 
-		$expected_cutoff = $this->fixedNow - (7 * 86400);
+		$expected_cutoff = $this->fixed_now - (7 * 86400);
 		$this->assertSame($expected_cutoff, $result->cutoff_computed);
 	}
 
@@ -553,19 +573,20 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function row_count_cap_triggers_row_limit_mode(): void
 	{
-		$this->config = $this->makeConfig([
+		$this->config = $this->make_config([
 			'log_retention' => [
 				'max_age_days' => 7,
 				'max_rows' => 10000, // cap
 				'enabled' => true
 			]
 		]);
-		$this->adapter = new RetentionTestAdapter(probeNewest: $this->fixedNow - 86400, probeTotal: 50000) // exceeds cap
+		$this->adapter = new RetentionTestAdapter(probe_newest: $this->fixed_now - 86400, probe_total: 50000) // exceeds cap
 		;
-		$this->adapter->rowsAffectedPerQuery = 10000; // each DELETE removes one chunk
+		$this->adapter->rows_affected_per_query = 10000; // each DELETE removes one chunk
 
-		$retention = $this->makeRetention(chunk_size: 10000);
+		$retention = $this->make_retention(chunk_size: 10000);
 		$result = $retention->force_cleanup_now();
+		$this->assertNotNull($result);
 
 		$this->assertSame('rows', $result->limit_by);
 		// Row mode is iterative — first iteration removes 10000 rows,
@@ -577,21 +598,22 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function row_count_cap_not_triggered_under_limit(): void
 	{
-		$this->config = $this->makeConfig([
+		$this->config = $this->make_config([
 			'log_retention' => [
 				'max_rows' => 10000,
 				'enabled' => true,
 				'max_age_days' => 7
 			]
 		]);
-		$this->adapter = new RetentionTestAdapter(probeNewest: $this->fixedNow - 86400, probeTotal: 5000) // under cap
+		$this->adapter = new RetentionTestAdapter(probe_newest: $this->fixed_now - 86400, probe_total: 5000) // under cap
 		;
 
-		$retention = $this->makeRetention();
+		$retention = $this->make_retention();
 		$result = $retention->force_cleanup_now();
+		$this->assertNotNull($result);
 
 		$this->assertSame('age', $result->limit_by);
-		$this->assertCount(1, $this->adapter->queryLog);
+		$this->assertCount(1, $this->adapter->query_log);
 	}
 
 	// ========================================================================
@@ -600,12 +622,13 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function do_cleanup_records_query_failure_as_error(): void
 	{
-		$this->adapter = new RetentionTestAdapter(probeNewest: $this->fixedNow - 86400, probeTotal: 100);
-		$this->adapter->queryReturnsTrue = false; // simulate DB failure
-		$this->config = $this->makeConfig();
+		$this->adapter = new RetentionTestAdapter(probe_newest: $this->fixed_now - 86400, probe_total: 100);
+		$this->adapter->query_returns_true = false; // simulate DB failure
+		$this->config = $this->make_config();
 
-		$retention = $this->makeRetention();
+		$retention = $this->make_retention();
 		$result = $retention->force_cleanup_now();
+		$this->assertNotNull($result);
 
 		$this->assertFalse($result->success);
 		$this->assertNotNull($result->error);
@@ -616,13 +639,13 @@ final class LogRetentionTest extends TestCase
 	public function do_cleanup_sanitizes_log_table_name(): void
 	{
 		// Adapter returns a malicious-looking table name with backticks.
-		$this->adapter = new RetentionTestAdapter(logTable: 'bad_behaviour`; DROP TABLE users; --', probeNewest: $this->fixedNow - 86400, probeTotal: 100);
-		$this->config = $this->makeConfig();
-		$retention = $this->makeRetention();
+		$this->adapter = new RetentionTestAdapter(log_table: 'bad_behaviour`; DROP TABLE users; --', probe_newest: $this->fixed_now - 86400, probe_total: 100);
+		$this->config = $this->make_config();
+		$retention = $this->make_retention();
 
 		$retention->force_cleanup_now();
 
-		$sql = $this->adapter->queryLog[0];
+		$sql = $this->adapter->query_log[0];
 		// Dangerous punctuation must be stripped. The remaining
 		// alphanumerics form an invalid table name (no injection risk),
 		// which the DB will reject with a syntax error. Backticks
@@ -630,18 +653,19 @@ final class LogRetentionTest extends TestCase
 		// sanitized name.
 		$this->assertStringNotContainsString(';', $sql);
 		$this->assertStringNotContainsString('--', $sql);
-		$this->assertMatchesRegularExpression('/^DELETE FROM `[a-zA-Z0-9_]+` WHERE `date` < \d+$/', $sql);
+		$this->assertMatchesRegularExpression('/^DELETE FROM `[a-zA-Z0-9_]+` WHERE `date` < \'\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\'$/', $sql);
 	}
 
 	#[Test]
 	public function do_cleanup_handles_empty_log_table(): void
 	{
-		$this->adapter = new RetentionTestAdapter(probeNewest: null, probeTotal: 0);
-		$this->adapter->rowsAffectedPerQuery = 0; // nothing actually deleted
-		$this->config = $this->makeConfig();
-		$retention = $this->makeRetention();
+		$this->adapter = new RetentionTestAdapter(probe_newest: null, probe_total: 0);
+		$this->adapter->rows_affected_per_query = 0; // nothing actually deleted
+		$this->config = $this->make_config();
+		$retention = $this->make_retention();
 
 		$result = $retention->force_cleanup_now();
+		$this->assertNotNull($result);
 
 		// Emits exactly one DELETE, which reports 0 rows affected.
 		$this->assertSame(1, $result->iterations);
@@ -654,7 +678,7 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function was_invoked_tracks_do_cleanup_calls(): void
 	{
-		$retention = $this->makeRetention();
+		$retention = $this->make_retention();
 		$this->assertFalse($retention->was_invoked());
 
 		$retention->force_cleanup_now();
@@ -664,7 +688,7 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function get_last_result_returns_null_before_cleanup(): void
 	{
-		$retention = $this->makeRetention();
+		$retention = $this->make_retention();
 		$this->assertNull($retention->get_last_result());
 
 		$retention->force_cleanup_now();
@@ -674,42 +698,42 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function lock_is_cleared_after_cleanup(): void
 	{
-		$this->adapter = new RetentionTestAdapter(probeNewest: $this->fixedNow, probeTotal: 100);
-		$this->config = $this->makeConfig();
-		$retention = $this->makeRetention();
+		$this->adapter = new RetentionTestAdapter(probe_newest: $this->fixed_now, probe_total: 100);
+		$this->config = $this->make_config();
+		$retention = $this->make_retention();
 
 		$retention->force_cleanup_now();
 
-		$this->assertFalse($this->adapter->cacheHas(LogRetention::CACHE_KEY_LOCK));
+		$this->assertFalse($this->adapter->cache_has(LogRetention::CACHE_KEY_LOCK));
 	}
 
 	#[Test]
 	public function last_run_timestamp_is_recorded_after_successful_cleanup(): void
 	{
-		$this->adapter = new RetentionTestAdapter(probeNewest: $this->fixedNow, probeTotal: 100);
-		$this->adapter->rowsAffectedPerQuery = 1; // at least one row was deleted
-		$this->config = $this->makeConfig();
-		$retention = $this->makeRetention();
+		$this->adapter = new RetentionTestAdapter(probe_newest: $this->fixed_now, probe_total: 100);
+		$this->adapter->rows_affected_per_query = 1; // at least one row was deleted
+		$this->config = $this->make_config();
+		$retention = $this->make_retention();
 
 		$retention->force_cleanup_now();
 
-		$this->assertTrue($this->adapter->cacheHas(LogRetention::CACHE_KEY_LAST_RUN));
-		$this->assertSame($this->fixedNow, $this->adapter->get(LogRetention::CACHE_KEY_LAST_RUN));
+		$this->assertTrue($this->adapter->cache_has(LogRetention::CACHE_KEY_LAST_RUN));
+		$this->assertSame($this->fixed_now, $this->adapter->get(LogRetention::CACHE_KEY_LAST_RUN));
 	}
 
 	#[Test]
 	public function last_run_timestamp_is_not_recorded_when_nothing_deleted(): void
 	{
-		$this->adapter = new RetentionTestAdapter(probeNewest: null, probeTotal: 0);
-		$this->adapter->rowsAffectedPerQuery = 0; // nothing actually deleted
-		$this->config = $this->makeConfig();
-		$retention = $this->makeRetention();
+		$this->adapter = new RetentionTestAdapter(probe_newest: null, probe_total: 0);
+		$this->adapter->rows_affected_per_query = 0; // nothing actually deleted
+		$this->config = $this->make_config();
+		$retention = $this->make_retention();
 
 		$retention->force_cleanup_now();
 
 		// Empty table → 0 rows affected → no last_run recorded (lets next
 		// request retry rather than waiting for cooldown to expire).
-		$this->assertFalse($this->adapter->cacheHas(LogRetention::CACHE_KEY_LAST_RUN));
+		$this->assertFalse($this->adapter->cache_has(LogRetention::CACHE_KEY_LAST_RUN));
 	}
 
 	// ========================================================================
@@ -718,9 +742,10 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function maybe_cleanup_converts_exceptions_to_skip_decision(): void
 	{
-		$explodingAdapter = new RetentionTestAdapter();
+		$exploding_adapter = new RetentionTestAdapter();
 		// Override the cache to throw.
-		$explodingCache = new class() implements \BadBehaviour\Core\Interfaces\CacheInterface {
+		$exploding_cache = new class() implements \BadBehaviour\Core\Interfaces\CacheInterface
+		{
 
 			public function get(string $k): mixed
 			{
@@ -757,7 +782,7 @@ final class LogRetentionTest extends TestCase
 				return true;
 			}
 		};
-		$retention = new LogRetention(adapter: $explodingAdapter, config: $this->config, cache: $explodingCache, clock: fn () => $this->fixedNow, rng: fn () => 1);
+		$retention = new LogRetention(adapter: $exploding_adapter, config: $this->config, cache: $exploding_cache, clock: fn () => $this->fixed_now, rng: fn () => 1);
 
 		$decision = $retention->maybe_cleanup();
 
@@ -865,7 +890,7 @@ final class LogRetentionTest extends TestCase
 	#[Test]
 	public function adapter_probe_returns_documented_shape(): void
 	{
-		$adapter = new RetentionTestAdapter(probeNewest: 1_700_000_000, probeTotal: 42);
+		$adapter = new RetentionTestAdapter(probe_newest: 1_700_000_000, probe_total: 42);
 
 		$result = $adapter->probe_log_table('bad_behaviour');
 
@@ -888,36 +913,38 @@ final class LogRetentionTest extends TestCase
 		// marked the cleanup as successful. Subsequent cleanups were
 		// blocked by Gate 3 (staleness) for min_interval_seconds (6h),
 		// causing unbounded log growth on WackoWiki+SQLite.
-		$this->adapter = new RetentionTestAdapter(probeNewest: $this->fixedNow - 86400, probeTotal: 100);
-		$this->adapter->forceNullAffectedRows = true; // ← CHANGE THIS LINE
-		$this->config = $this->makeConfig();
-		$retention = $this->makeRetention();
+		$this->adapter = new RetentionTestAdapter(probe_newest: $this->fixed_now - 86400, probe_total: 100);
+		$this->adapter->force_null_affected_rows = true; // ← CHANGE THIS LINE
+		$this->config = $this->make_config();
+		$retention = $this->make_retention();
 
 		// First cleanup: runs the DELETE, can't verify progress.
 		$result1 = $retention->force_cleanup_now();
+		$this->assertNotNull($result1);
 		$this->assertSame(1, $result1->iterations);
 		$this->assertSame(0, $result1->rows_deleted);
 		$this->assertFalse($result1->success);
 
 		// CRITICAL: last_run is NOT recorded, so the next cleanup gets
 		// a chance to run too.
-		$this->assertFalse($this->adapter->cacheHas(LogRetention::CACHE_KEY_LAST_RUN), 'null affected_rows must not record last_run (would block future cleanups)');
+		$this->assertFalse($this->adapter->cache_has(LogRetention::CACHE_KEY_LAST_RUN), 'null affected_rows must not record last_run (would block future cleanups)');
 
 		// A subsequent cleanup should also be able to run.
-		$retention2 = $this->makeRetention();
+		$retention2 = $this->make_retention();
 		$result2 = $retention2->force_cleanup_now();
+		$this->assertNotNull($result2);
 		$this->assertSame(1, $result2->iterations);
 		// Two DELETEs total = two attempts.
-		$this->assertCount(2, $this->adapter->queryLog);
+		$this->assertCount(2, $this->adapter->query_log);
 	}
 
 	#[Test]
 	public function null_affected_rows_emits_diagnostic(): void
 	{
-		$this->adapter = new RetentionTestAdapter(probeNewest: $this->fixedNow - 86400, probeTotal: 100);
-		$this->adapter->forceNullAffectedRows = true; // ← CHANGE THIS LINE
-		$this->config = $this->makeConfig();
-		$retention = $this->makeRetention();
+		$this->adapter = new RetentionTestAdapter(probe_newest: $this->fixed_now - 86400, probe_total: 100);
+		$this->adapter->force_null_affected_rows = true; // ← CHANGE THIS LINE
+		$this->config = $this->make_config();
+		$retention = $this->make_retention();
 
 		$retention->force_cleanup_now();
 
@@ -925,7 +952,7 @@ final class LogRetentionTest extends TestCase
 		// routes through the adapter's log() method. The stub records
 		// nothing, but we can verify the path didn't crash.
 		// (ErrorReporter::reset() in tearDown cleans any state.)
-		$this->assertTrue(true); // reached without exception
+		$this->expectNotToPerformAssertions(); // reached without exception
 	}
 
 	#[Test]
@@ -942,24 +969,25 @@ final class LogRetentionTest extends TestCase
 	public function rows_mode_stops_when_affected_rows_is_null(): void
 	{
 		// Adapter reports null on first call → log + break.
-		$this->config = $this->makeConfig([
+		$this->config = $this->make_config([
 			'log_retention' => [
 				'max_rows' => 1000,
 				'enabled' => true,
 				'max_age_days' => 7
 			]
 		]);
-		$this->adapter = new RetentionTestAdapter(probeNewest: $this->fixedNow - 86400, probeTotal: 5000);
-		$this->adapter->forceNullAffectedRows = true; // ← CHANGE THIS LINE
+		$this->adapter = new RetentionTestAdapter(probe_newest: $this->fixed_now - 86400, probe_total: 5000);
+		$this->adapter->force_null_affected_rows = true; // ← CHANGE THIS LINE
 
-		$retention = $this->makeRetention(chunk_size: 1000);
+		$retention = $this->make_retention(chunk_size: 1000);
 		$result = $retention->force_cleanup_now();
+		$this->assertNotNull($result);
 
 		// First iteration: query runs, returns null → break.
 		$this->assertSame(1, $result->iterations);
 		$this->assertSame(0, $result->rows_deleted);
 		$this->assertFalse($result->success);
 		// No last-run recorded.
-		$this->assertFalse($this->adapter->cacheHas(LogRetention::CACHE_KEY_LAST_RUN));
+		$this->assertFalse($this->adapter->cache_has(LogRetention::CACHE_KEY_LAST_RUN));
 	}
 }

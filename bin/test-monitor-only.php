@@ -47,7 +47,8 @@ function header_line(string $s): void
 
 function assert_true(bool $cond, string $msg): void
 {
-	if ($cond) {
+	if ($cond)
+	{
 		echo "  ✓ $msg\n";
 		return;
 	}
@@ -155,11 +156,14 @@ header_line('Test 4: handle_result() on MONITORED — must not crash');
 ErrorReporter::reset();
 
 ob_start();
-try {
+try
+{
 	$bb->handle_result($result_malicious);   // MONITORED from Test 1
 	$captured = ob_get_clean();
 	assert_true(true, 'returned normally (no exception thrown)');
-} catch (\Throwable $e) {
+}
+catch (\Throwable $e)
+{
 	ob_end_clean();
 	echo "  ✗ FAIL: handle_result() THREW " . get_class($e)
 	   . ": {$e->getMessage()}\n";
@@ -182,7 +186,8 @@ $cases = [
 	'ENFORCED'  => fn() => $result_empty,
 ];
 
-foreach ($cases as $label => $factory) {
+foreach ($cases as $label => $factory)
+{
 	$r = $factory();
 	echo sprintf(
 		"  %-12s %-15s %-15s %-15s %-20s\n",
@@ -239,12 +244,15 @@ assert_true($new_check === false, 'new check evaluates FALSE for MONITORED (the 
 
 // Simulate the buggy integration calling handle_result() anyway
 ob_start();
-try {
+try
+{
 	$bb->handle_result($result_malicious);
 	$captured = ob_get_clean();
 	echo "  handle_result() on MONITORED: returned normally (FIXED — no crash)\n";
 	assert_true(true, 'defensive guard catches the misuse without crashing');
-} catch (\Throwable $e) {
+}
+catch (\Throwable $e)
+{
 	ob_end_clean();
 	echo "  ✗ FAIL: handle_result() threw " . get_class($e) . "\n";
 	exit(1);

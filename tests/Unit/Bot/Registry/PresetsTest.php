@@ -1,11 +1,14 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Bot\Registry;
 
 use BadBehaviour\Bot\BotCategory;
 use BadBehaviour\Bot\Registry\DefaultRegistry;
 use BadBehaviour\Bot\Registry\EmptyRegistry;
 use BadBehaviour\Bot\Registry\Presets;
+use BadBehaviour\Bot\RegistryInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -32,14 +35,20 @@ final class PresetsTest extends TestCase
 {
 
 	// ---------- Helpers ----------
-	private function assert_has_bot(string $bot_id, $registry): void
+	private function assert_has_bot(string $bot_id, RegistryInterface $registry, string $message = ''): void
 	{
-		$this->assertTrue($registry->has($bot_id), "Preset must include bot '{$bot_id}'");
+		$this->assertTrue(
+			$registry->has($bot_id),
+			$message === '' ? "Preset must include bot '{$bot_id}'" : $message
+		);
 	}
 
-	private function assert_lacks_bot(string $bot_id, $registry): void
+	private function assert_lacks_bot(string $bot_id, RegistryInterface $registry, string $message = ''): void
 	{
-		$this->assertFalse($registry->has($bot_id), "Preset must NOT include bot '{$bot_id}'");
+		$this->assertFalse(
+			$registry->has($bot_id),
+			$message === '' ? "Preset must NOT include bot '{$bot_id}'" : $message
+		);
 	}
 
 	// ============================================================
@@ -63,7 +72,8 @@ final class PresetsTest extends TestCase
 
 	public function test_is_valid_returns_true_for_each_available_preset(): void
 	{
-		foreach (Presets::AVAILABLE as $name) {
+		foreach (Presets::AVAILABLE as $name)
+		{
 			$this->assertTrue(Presets::is_valid($name), "is_valid('{$name}') must return true (it is in AVAILABLE)");
 		}
 	}
@@ -79,7 +89,8 @@ final class PresetsTest extends TestCase
 			'minimal;'
 		];
 
-		foreach ($invalid as $name) {
+		foreach ($invalid as $name)
+		{
 			$this->assertFalse(Presets::is_valid($name), "is_valid('{$name}') must return false");
 		}
 	}
@@ -89,7 +100,8 @@ final class PresetsTest extends TestCase
 	// ============================================================
 	public function test_load_returns_a_registry_implementation(): void
 	{
-		foreach (Presets::AVAILABLE as $name) {
+		foreach (Presets::AVAILABLE as $name)
+		{
 			$registry = Presets::load($name);
 
 			$this->assertInstanceOf(\BadBehaviour\Bot\RegistryInterface::class, $registry, "load('{$name}') must return a RegistryInterface");
@@ -173,7 +185,8 @@ final class PresetsTest extends TestCase
 
 		$this->assertNotEmpty($cloud_ids, 'DefaultRegistry ships cloud bots');
 
-		foreach ($cloud_ids as $bot_id) {
+		foreach ($cloud_ids as $bot_id)
+		{
 			$this->assert_has_bot($bot_id, $registry, "CRITICAL: minimal preset must include cloud_infrastructure bot '{$bot_id}' " . '(blocking CDN/LB health probes takes origin offline)');
 		}
 	}
@@ -205,8 +218,10 @@ final class PresetsTest extends TestCase
 			'stract',
 			'wiby',
 			'centrum'
-		] as $rare) {
-			if (! $default->has($rare)) {
+		] as $rare)
+		{
+			if (! $default->has($rare))
+			{
 				continue;
 			}
 			// We don't assert here — minimal's exact composition can change.
@@ -231,8 +246,10 @@ final class PresetsTest extends TestCase
 		// EXCEPTION: cloud infrastructure bots are always included regardless
 		// of verified-capability (see `verified_only()` docblock). Blocking
 		// them would mark the origin unhealthy and take the site offline.
-		foreach ($registry->all() as $id => $def) {
-			if ($def->category === BotCategory::CLOUD_INFRASTRUCTURE) {
+		foreach ($registry->all() as $id => $def)
+		{
+			if ($def->category === BotCategory::CLOUD_INFRASTRUCTURE)
+			{
 				// Cloud bots have an explicit availability-based exemption.
 				continue;
 			}
@@ -265,7 +282,8 @@ final class PresetsTest extends TestCase
 
 		$this->assertNotEmpty($ai_bot_ids);
 
-		foreach ($ai_bot_ids as $bot_id) {
+		foreach ($ai_bot_ids as $bot_id)
+		{
 			$this->assert_lacks_bot($bot_id, $registry, "no-ai preset must NOT include AI crawler '{$bot_id}'");
 		}
 	}
@@ -304,7 +322,8 @@ final class PresetsTest extends TestCase
 
 		$this->assertNotEmpty($seo_bot_ids, 'DefaultRegistry ships SEO bots');
 
-		foreach ($seo_bot_ids as $bot_id) {
+		foreach ($seo_bot_ids as $bot_id)
+		{
 			$this->assert_lacks_bot($bot_id, $registry, "no-seo preset must NOT include SEO crawler '{$bot_id}'");
 		}
 	}
@@ -356,7 +375,8 @@ final class PresetsTest extends TestCase
 		$default = new DefaultRegistry();
 
 		$cloud_ids = array_keys($default->cloud_infrastructure());
-		foreach ($cloud_ids as $bot_id) {
+		foreach ($cloud_ids as $bot_id)
+		{
 			$this->assert_has_bot($bot_id, $registry, "eu-only must include cloud bot '{$bot_id}' (availability guarantee)");
 		}
 	}
@@ -422,22 +442,27 @@ final class PresetsTest extends TestCase
 	// 11. CRITICAL: every cloud-infrastructure bot must be in
 	// every preset that includes ANY bots (except human-only/custom).
 	// ============================================================
-	#[DataProvider('cloudSafetyProvider')]
+	#[DataProvider('cloud_safety_provider')]
 	public function test_preset_includes_cloud_infrastructure_when_it_has_any_bots(string $preset): void
 	{
 		$registry = Presets::load($preset);
 
-		if ($registry->count() === 0) {
+		if ($registry->count() === 0)
+		{
 			$this->markTestSkipped("Preset '{$preset}' is empty (human-only / custom) — cloud requirement N/A");
 		}
 
 		$default = new DefaultRegistry();
-		foreach ($default->cloud_infrastructure() as $def) {
+		foreach ($default->cloud_infrastructure() as $def)
+		{
 			$this->assert_has_bot($def->id, $registry, "CRITICAL AVAILABILITY BUG: preset '{$preset}' includes bots but is missing " . "cloud_infrastructure bot '{$def->id}'. Blocking CDN/LB health probes takes " . 'the origin offline. Re-add the bot to the preset.');
 		}
 	}
 
-	public static function cloudSafetyProvider(): array
+	/**
+	 * @return array<string, list<string>>
+	 */
+	public static function cloud_safety_provider(): array
 	{
 		// human-only and custom are intentionally excluded (no bots).
 		return [
@@ -485,10 +510,13 @@ final class PresetsTest extends TestCase
 			BotCategory::RESIDENTIAL_PROXY
 		];
 
-		foreach ($categories_with_bots as $cat) {
+		foreach ($categories_with_bots as $cat)
+		{
 			$count = count($default->{$this->category_method($cat)}());
 			if ($count === 0)
+			{
 				continue;
+			}
 
 			$this->assertGreaterThan(0, count($registry->{$this->category_method($cat)}()), "full preset must include bots from category {$cat->value}");
 		}
@@ -496,7 +524,8 @@ final class PresetsTest extends TestCase
 
 	private function category_method(BotCategory $cat): string
 	{
-		return match ($cat) {
+		return match ($cat)
+		{
 			BotCategory::SEARCH_ENGINE => 'search_engines',
 			BotCategory::AI_CRAWLER => 'ai_crawlers',
 			BotCategory::SOCIAL_CRAWLER => 'social_crawlers',

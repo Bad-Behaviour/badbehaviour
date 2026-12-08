@@ -1,6 +1,8 @@
 <?php
 // tests/Unit/Config/DiagnosticsTest.php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Config;
 
 use BadBehaviour\Config\Diagnostics;

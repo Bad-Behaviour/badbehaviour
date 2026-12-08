@@ -1,43 +1,112 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BadBehaviour\Core\Interfaces;
 
 use BadBehaviour\Core\Result;
 use BadBehaviour\Util\RequestPackage;
 
+/**
+ * Host-application adapter contract.
+ *
+ * An adapter bridges Bad Behaviour to the surrounding wiki/CMS: it supplies
+ * configuration, persists log rows, provides cache primitives and knows the
+ * database dialect well enough to build retention statements.
+ */
 interface AdapterInterface
 {
 	// Configuration
+
+	/**
+	 * Adapter-level settings (log table name, logging toggle, ...).
+	 *
+	 * @return array<string, mixed>
+	 */
 	public function get_settings(): array;
+
+	/**
+	 * Operator-configured whitelist entries.
+	 *
+	 * @return array{ip: list<string>, useragent: list<string>, url: list<string>, asn: list<string>, country: list<string>}
+	 */
 	public function get_whitelist(): array;
+
 	public function get_email(): string;
+
 	public function get_relative_path(): string;
 
 	// Database / Storage
+
 	public function log_request(RequestPackage $package, Result $result): void;
+
+	/**
+	 * Execute a raw SQL statement against the host application's database.
+	 *
+	 * Return false when the statement failed (or could not be executed);
+	 * the caller decides whether that is fatal.
+	 */
+	public function query(string $sql): bool;
+
+	/**
+	 * CREATE TABLE statement(s) for the log table.
+	 *
+	 * @return string|list<string>
+	 */
 	public function get_table_schema(string $table_name): string|array;
+
+	/**
+	 * Probe the log table for its newest entry and row count.
+	 *
+	 * @return array{newest: int|string|null, total: int, error: string|null}
+	 */
 	public function probe_log_table(string $table_name): array;
 
 	// Cache / Rate Limiting
+
 	public function increment_counter(string $key, int $window_seconds): int;
+
 	public function get_counter(string $key): int;
+
 	public function delete(string $key): bool;
 
 	// Behavioral Storage
+
+	/**
+	 * @return array<string, mixed>|null
+	 */
 	public function get_behavior_profile(string $session_id): ?array;
+
+	/**
+	 * @param array<string, mixed> $profile
+	 */
 	public function save_behavior_profile(string $session_id, array $profile, int $ttl): bool;
 
 	// Set Operations (JA3, etc.)
-	public function add_to_set(string $key, string $value, int $ttl): bool;
+
+	/**
+	 * @return list<string>
+	 */
 	public function get_set(string $key): array;
 
+	public function add_to_set(string $key, string $value, int $ttl): bool;
+
 	// GeoIP
+
+	/**
+	 * @return array{country?: string, asn?: string, city?: string, isp?: string}|null
+	 */
 	public function get_geoip(string $ip): ?array;
 
 	// Challenge
+
 	public function verify_challenge(string $response, string $remote_ip): bool;
 
 	// Logging
+
+	/**
+	 * @param array<string, mixed> $context
+	 */
 	public function log(string $level, string $message, array $context = []): void;
 
 	/**

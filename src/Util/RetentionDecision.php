@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace BadBehaviour\Util;
@@ -33,7 +34,9 @@ final readonly class RetentionDecision
 		public string $reason,
 		public ?int $last_run_age,
 		public ?int $staleness_floor,
-	) {}
+	)
+	{
+	}
 
 	public static function skip(string $reason): self
 	{
@@ -57,7 +60,8 @@ final readonly class RetentionDecision
 
 	public function __toString(): string
 	{
-		if ($this->should_cleanup) {
+		if ($this->should_cleanup)
+		{
 			return sprintf(
 				'RetentionDecision(schedule, reason=%s, last_run_age=%ds, floor=%ds)',
 				$this->reason,

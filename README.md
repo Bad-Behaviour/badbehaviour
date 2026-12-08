@@ -52,11 +52,11 @@ php -r "require 'vendor/autoload.php'; \BadBehaviour\Bootstrap::run();"
 
 ## What's New in 3.0 (Complete Modern Rewrite)
 
-Version 3.0 is a complete rewrite of Bad Behaviour, modernizing the 10+ year old codebase from procedural PHP to a clean, typed PHP 8.2+ architecture. It bundles the full bot-registry expansion, four new bot categories, the cloud-infrastructure safety net, the on-demand IP refresh system, and a fully pluggable registry.
+Version 3.0 is a complete rewrite of Bad Behaviour, modernizing the 10+ year old codebase from procedural PHP to a clean, typed PHP 8.4+ architecture. It bundles the full bot-registry expansion, four new bot categories, the cloud-infrastructure safety net, the on-demand IP refresh system, and a fully pluggable registry.
 
 ### Core changes
 
-* **Complete Rewrite** — modern PHP 8.2+ architecture with strict typing, enums, readonly classes, and PSR-4 autoloading
+* **Complete Rewrite** — modern PHP 8.4+ architecture with strict typing, enums, readonly classes, and PSR-4 autoloading
 * **PHP-array configuration** (`bb_config.php`) — typed values, no INI parsing ambiguity, full IDE support
 * **Structured JSON logging** — SIEM-ready logging with semantic result codes
 * **IPv6 Support** — full CIDR matching with binary comparison (no GMP required)
@@ -174,7 +174,7 @@ Global, per-minute, POST, and login endpoints with adapter-backed storage.
 
 ### BREAKING CHANGES from 2.x
 
-- Minimum PHP version now 8.2
+- Minimum PHP version now 8.4
 - All procedural `.inc.php` files replaced with OOP classes in `src/`
 - Hex result codes (e.g. `'17f4e8c8'`) replaced with semantic `ResultCode` enum
 - Configuration format changed from INI to a **PHP array** in `bb_config.php`
@@ -538,7 +538,7 @@ $registry = RegistryFactory::from_array([
 // Manual composition (chain registries with last-wins semantics)
 $registry = new MergedRegistry([
     RegistryFactory::default(),                                       // base
-    new FilteredRegistry($otherRegistry, exclude_categories: ['seo_crawler']),
+    new FilteredRegistry($other_registry, exclude_categories: ['seo_crawler']),
     new InMemoryRegistry(['override' => new BotDefinition(...)]),     // overrides
 ]);
 
@@ -1199,8 +1199,9 @@ Pulls fresh ranges for **specific bot definitions** (Googlebot, Bingbot, GPTBot,
 
 | Feed | Source | Bots covered |
 |------|--------|--------------|
-| Google common crawlers | `developers.google.com/.../common-crawlers.json` | `googlebot`, `google_ai` |
-| Google user-triggered agents | `developers.google.com/.../user-triggered-agents.json` | `google_ai` |
+| Google common crawlers | `developers.google.com/.../common-crawlers.json` | `googlebot` |
+| Google user-triggered fetchers | `developers.google.com/.../user-triggered-fetchers.json` | `google_user_triggered` |
+| Google user-triggered agents | `developers.google.com/.../user-triggered-agents.json` | `google_user_triggered_agents` |
 | Bing | `www.bing.com/toolbox/bingbot.json` | `bingbot` |
 | OpenAI GPTBot | `openai.com/gptbot.json` | `gptbot` |
 | OpenAI ChatGPT-User | `openai.com/chatgpt-user.json` | `chatgpt-user` |
@@ -1630,7 +1631,7 @@ See [`UPGRADE.md`](docs/UPGRADE.md) for detailed upgrade instructions. Key chang
 
 ## Requirements
 
-- PHP 8.2+
+- PHP 8.4+
 - Extensions: `json`, `mbstring`, `curl`
 - Composer 2+
 
@@ -1639,11 +1640,13 @@ See [`UPGRADE.md`](docs/UPGRADE.md) for detailed upgrade instructions. Key chang
 ## Testing
 
 ```bash
+composer test                            # PHPStan level 8 + full test suite
 vendor/bin/phpunit                          # all tests
 vendor/bin/phpunit --testsuite Unit         # unit only
 vendor/bin/phpunit --testsuite Integration  # integration only
 vendor/bin/phpunit tests/Performance        # benchmarks
 vendor/bin/phpunit --coverage-html build/coverage/html
+composer cs-check                         # house-style check (tabs, Allman, naming)
 ```
 
 ---

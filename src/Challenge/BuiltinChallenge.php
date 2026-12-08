@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BadBehaviour\Challenge;
 
 use BadBehaviour\Configuration;
@@ -8,12 +10,10 @@ use BadBehaviour\Util\RequestPackage;
 
 class BuiltinChallenge implements ChallengeInterface
 {
-	private Configuration $config;
 	private AdapterInterface $adapter;
 
 	public function __construct(Configuration $config, ?AdapterInterface $adapter = null)
 	{
-		$this->config = $config;
 		$this->adapter = $adapter ?? new \BadBehaviour\Adapter\GenericAdapter();
 	}
 
@@ -21,12 +21,16 @@ class BuiltinChallenge implements ChallengeInterface
 	{
 		// Check both POST body and GET params
 		$token = $package->request_entity['bb_challenge_token'] ?? $_POST['bb_challenge_token'] ?? $_GET['bb_challenge_token'] ?? '';
-		if (!$token) return false;
+		if (!$token)
+		{
+			return false;
+		}
 
 		$key = "challenge:{$package->ip}:{$token}";
 		$issued = $this->adapter->get_counter($key);
 
-		if ($issued > 0) {
+		if ($issued > 0)
+		{
 			$this->adapter->delete($key);
 			return true;
 		}
@@ -42,7 +46,9 @@ class BuiltinChallenge implements ChallengeInterface
 		$token = bin2hex(random_bytes(16));
 		$difficulty = $is_mobile ? 5000 : 10000;
 
-		$key = "challenge:{$_SERVER['REMOTE_ADDR']}:{$token}";
+		// The token is bound to the client IP — the same IP verify()
+		// will look the token up under.
+		$key = "challenge:{$package->ip}:{$token}";
 		$this->adapter->increment_counter($key, 300);
 
 		$message = $is_bot

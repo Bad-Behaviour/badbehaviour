@@ -96,12 +96,13 @@ class FilteredRegistry implements RegistryInterface
 	private array $exclude_categories;
 
 	/** Cached filtered `all()` result. */
+	/** @var array<string, BotDefinition>|null */
 	private ?array $all_cache = null;
 
-	/** Lazily built UA index. */
+	/** @var array<string, list<string>>|null Lazily built UA index. */
 	private ?array $ua_index = null;
 
-	/** Lazily built token index. */
+	/** @var array<string, list<string>>|null Lazily built token index. */
 	private ?array $ua_token_index = null;
 
 	/**
@@ -117,7 +118,8 @@ class FilteredRegistry implements RegistryInterface
 		array $exclude_bots = [],
 		?array $include_categories = null,
 		array $exclude_categories = []
-	) {
+	)
+	{
 		$this->inner = $inner;
 		$this->keep_bots = $keep_bots;
 		$this->exclude_bots = $exclude_bots;
@@ -131,23 +133,31 @@ class FilteredRegistry implements RegistryInterface
 
 	/**
 	 * Convenience: keep only specific bot IDs.
+	 *
+	 * @param list<string> $keep
+	 * @param list<string> $exclude
 	 */
 	public static function by_bot_ids(
 		RegistryInterface $inner,
 		array $keep = [],
 		array $exclude = []
-	): self {
+	): self
+	{
 		return new self($inner, keep_bots: $keep, exclude_bots: $exclude);
 	}
 
 	/**
 	 * Convenience: filter by category.
+	 *
+	 * @param list<string>|null $include
+	 * @param list<string> $exclude
 	 */
 	public static function by_category(
 		RegistryInterface $inner,
 		?array $include = null,
 		array $exclude = []
-	): self {
+	): self
+	{
 		return new self(
 			$inner,
 			include_categories: $include,
@@ -161,7 +171,8 @@ class FilteredRegistry implements RegistryInterface
 
 	public function all(): array
 	{
-		if ($this->all_cache !== null) {
+		if ($this->all_cache !== null)
+		{
 			return $this->all_cache;
 		}
 
@@ -187,7 +198,8 @@ class FilteredRegistry implements RegistryInterface
 	public function get(string $bot_id): ?BotDefinition
 	{
 		$bot = $this->inner->get($bot_id);
-		if ($bot === null || !$this->passes($bot)) {
+		if ($bot === null || !$this->passes($bot))
+		{
 			return null;
 		}
 		return $bot;
@@ -196,19 +208,24 @@ class FilteredRegistry implements RegistryInterface
 	public function find_by_ua(string $ua): array
 	{
 		$ua_lower = strtolower($ua);
-		if ($ua_lower === '') {
+		if ($ua_lower === '')
+		{
 			return [];
 		}
 
 		$this->ensure_ua_index();
 
 		$matched = [];
-		foreach ($this->ua_index as $fragment => $bot_ids) {
-			if (strlen($fragment) < 4) {
+		foreach ($this->ua_index as $fragment => $bot_ids)
+		{
+			if (strlen($fragment) < 4)
+			{
 				continue;
 			}
-			if (str_contains($ua_lower, $fragment)) {
-				foreach ($bot_ids as $id) {
+			if (str_contains($ua_lower, $fragment))
+			{
+				foreach ($bot_ids as $id)
+				{
 					$matched[$id] = true;
 				}
 			}
@@ -218,28 +235,33 @@ class FilteredRegistry implements RegistryInterface
 
 	public function find_by_tokens(string $ua): array
 	{
-		if ($ua === '') {
+		if ($ua === '')
+		{
 			return [];
 		}
 
 		$this->ensure_token_index();
 
 		$ua_lower = strtolower($ua);
-		$tokens = preg_split('/[^a-z0-9]+/', $ua_lower);
+		$tokens = preg_split('/[^a-z0-9]+/', $ua_lower) ?: [];
 		$min_len = RegistryTokens::MIN_TOKEN_LENGTH;
 		$tokens = array_filter(
 			$tokens,
 			fn($t) => strlen($t) >= $min_len && !in_array($t, RegistryTokens::NOISE, true)
 		);
 
-		if (empty($tokens)) {
+		if (empty($tokens))
+		{
 			return [];
 		}
 
 		$matched = [];
-		foreach ($tokens as $token) {
-			if (isset($this->ua_token_index[$token])) {
-				foreach ($this->ua_token_index[$token] as $id) {
+		foreach ($tokens as $token)
+		{
+			if (isset($this->ua_token_index[$token]))
+			{
+				foreach ($this->ua_token_index[$token] as $id)
+				{
 					$matched[$id] = true;
 				}
 			}
@@ -345,30 +367,39 @@ class FilteredRegistry implements RegistryInterface
 		// 1. Keep-list (whitelist) — when set, the SOLE gate.
 		//    In-list = unconditional pass (immune to subsequent filters).
 		//    Not-in-list = unconditional fail.
-		if (!empty($this->keep_bots)) {
+		if (!empty($this->keep_bots))
+		{
 			return in_array($bot->id, $this->keep_bots, true);
 		}
 
 		// 2. Explicit exclude-list
-		if (in_array($bot->id, $this->exclude_bots, true)) {
+		if (in_array($bot->id, $this->exclude_bots, true))
+		{
 			return false;
 		}
 
 		// 3. Category include-filter (when set, ONLY these categories pass)
-		if ($this->include_categories !== null) {
-			if (!in_array($bot->category->value, $this->include_categories, true)) {
+		if ($this->include_categories !== null)
+		{
+			if (!in_array($bot->category->value, $this->include_categories, true))
+			{
 				return false;
 			}
 		}
 
 		// 4. Category exclude-filter
-		if (in_array($bot->category->value, $this->exclude_categories, true)) {
+		if (in_array($bot->category->value, $this->exclude_categories, true))
+		{
 			return false;
 		}
 
 		return true;
 	}
 
+	/**
+	 * @param array<string, BotDefinition> $bots
+	 * @return array<string, BotDefinition>
+	 */
 	private function filter_category(array $bots): array
 	{
 		return array_filter($bots, fn(BotDefinition $bot) => $this->passes($bot));
@@ -380,14 +411,18 @@ class FilteredRegistry implements RegistryInterface
 
 	private function ensure_ua_index(): void
 	{
-		if ($this->ua_index !== null) {
+		if ($this->ua_index !== null)
+		{
 			return;
 		}
 		$this->ua_index = [];
-		foreach ($this->all() as $bot_id => $def) {
-			foreach ($def->user_agent_patterns as $pattern) {
+		foreach ($this->all() as $bot_id => $def)
+		{
+			foreach ($def->user_agent_patterns as $pattern)
+			{
 				$key = strtolower($pattern);
-				if ($key === '' || strlen($key) < 4) {
+				if ($key === '' || strlen($key) < 4)
+				{
 					continue;
 				}
 				$this->ua_index[$key][] = $bot_id;
@@ -397,17 +432,22 @@ class FilteredRegistry implements RegistryInterface
 
 	private function ensure_token_index(): void
 	{
-		if ($this->ua_token_index !== null) {
+		if ($this->ua_token_index !== null)
+		{
 			return;
 		}
 		$this->ua_token_index = [];
 		$min_len = RegistryTokens::MIN_TOKEN_LENGTH;
-		foreach ($this->all() as $bot_id => $def) {
-			foreach ($def->user_agent_patterns as $pattern) {
+		foreach ($this->all() as $bot_id => $def)
+		{
+			foreach ($def->user_agent_patterns as $pattern)
+			{
 				$lower = strtolower($pattern);
-				$tokens = preg_split('/[^a-z0-9]+/', $lower);
-				foreach ($tokens as $token) {
-					if (strlen($token) >= $min_len && !in_array($token, RegistryTokens::NOISE, true)) {
+				$tokens = preg_split('/[^a-z0-9]+/', $lower) ?: [];
+				foreach ($tokens as $token)
+				{
+					if (strlen($token) >= $min_len && !in_array($token, RegistryTokens::NOISE, true))
+					{
 						$this->ua_token_index[$token][] = $bot_id;
 					}
 				}

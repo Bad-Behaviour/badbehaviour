@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Bot\Registry;
 
 use BadBehaviour\Bot\BotAction;
@@ -49,13 +51,16 @@ final class MergedRegistryTest extends TestCase
 
 	/**
 	 * Build a single-bot registry.
+	 *
+	 * @param array<string, BotDefinition>|null $additional
 	 */
 	private function registry_with(BotDefinition $def, ?array $additional = null): RegistryInterface
 	{
 		$bots = [
 			$def->id => $def
 		];
-		if ($additional !== null) {
+		if ($additional !== null)
+		{
 			$bots = array_merge($bots, $additional);
 		}
 		return new InMemoryRegistry($bots);
@@ -64,6 +69,7 @@ final class MergedRegistryTest extends TestCase
 	/**
 	 * Build a registry with several bots covering one category.
 	 *
+	 * @param list<array{string, string}> $specs
 	 * @return array<string, BotDefinition>
 	 */
 	private function bots_in_category(BotCategory $category, array $specs): array
@@ -72,7 +78,8 @@ final class MergedRegistryTest extends TestCase
 		foreach ($specs as [
 			$id,
 			$ua
-		]) {
+		])
+		{
 			$out[$id] = new BotDefinition(id: $id, name: 'Bot ' . $id, user_agent_patterns: [
 				$ua
 			], host_patterns: [], ip_ranges: [], category: $category, default_action: BotAction::ALLOW);
@@ -169,7 +176,9 @@ final class MergedRegistryTest extends TestCase
 			$this->registry_with($mk('third'))
 		]);
 
-		$this->assertSame('Bot third', $merged->get('shared')->name);
+		$def = $merged->get('shared');
+		$this->assertNotNull($def);
+		$this->assertSame('Bot third', $def->name);
 		$this->assertCount(1, $merged->all());
 	}
 
@@ -193,7 +202,9 @@ final class MergedRegistryTest extends TestCase
 			$later
 		]);
 
-		$this->assertSame('From earlier', $merged->get('googlebot')->name, 'No override present → earlier definition is the merged definition');
+		$def = $merged->get('googlebot');
+		$this->assertNotNull($def);
+		$this->assertSame('From earlier', $def->name, 'No override present → earlier definition is the merged definition');
 	}
 
 	public function test_override_only_takes_effect_when_later_registry_actually_has_bot(): void
@@ -221,6 +232,7 @@ final class MergedRegistryTest extends TestCase
 			$later
 		]);
 		$def = $merged->get('gptbot');
+		$this->assertNotNull($def);
 
 		$this->assertSame(BotCategory::AI_CRAWLER, $def->category);
 		$this->assertTrue($def->verify_dns);
@@ -317,7 +329,9 @@ final class MergedRegistryTest extends TestCase
 		]);
 
 		$this->assertCount(2, $merged->all());
-		$this->assertSame('A2', $merged->get('gptbot')->name);
+		$def = $merged->get('gptbot');
+		$this->assertNotNull($def);
+		$this->assertSame('A2', $def->name);
 	}
 
 	// ============================================================
@@ -361,13 +375,13 @@ final class MergedRegistryTest extends TestCase
 			'gptbot' => new BotDefinition(id: 'gptbot', name: 'GPT', user_agent_patterns: [
 				'GPTBot'
 			], host_patterns: [], ip_ranges: [], category: BotCategory::SEARCH_ENGINE) // wrong category
-			
+
 		]);
 		$later = new InMemoryRegistry([
 			'gptbot' => new BotDefinition(id: 'gptbot', name: 'GPT', user_agent_patterns: [
 				'GPTBot'
 			], host_patterns: [], ip_ranges: [], category: BotCategory::AI_CRAWLER) // corrected
-			
+
 		]);
 
 		$merged = new MergedRegistry([
@@ -411,7 +425,9 @@ final class MergedRegistryTest extends TestCase
 		]);
 
 		$this->assertTrue($merged->has('a'));
-		$this->assertSame('A2', $merged->get('a')->name);
+		$def = $merged->get('a');
+		$this->assertNotNull($def);
+		$this->assertSame('A2', $def->name);
 	}
 
 	public function test_get_returns_null_for_unknown_id(): void
@@ -429,20 +445,20 @@ final class MergedRegistryTest extends TestCase
 	{
 		$merged = new MergedRegistry([
 			new InMemoryRegistry([
-				'a' => $this->mkBot('a', BotCategory::MONITORING, [
+				'a' => $this->mk_bot('a', BotCategory::MONITORING, [
 					'A'
 				]),
-				'b' => $this->mkBot('b', BotCategory::MONITORING, [
+				'b' => $this->mk_bot('b', BotCategory::MONITORING, [
 					'B'
 				])
 			]),
 			new InMemoryRegistry([
 				// 'a' is a duplicate
-				'a' => $this->mkBot('a', BotCategory::MONITORING, [
+				'a' => $this->mk_bot('a', BotCategory::MONITORING, [
 					'A'
 				]),
 				// 'c' is unique
-				'c' => $this->mkBot('c', BotCategory::MONITORING, [
+				'c' => $this->mk_bot('c', BotCategory::MONITORING, [
 					'C'
 				])
 			])
@@ -561,17 +577,17 @@ final class MergedRegistryTest extends TestCase
 	{
 		$merged = new MergedRegistry([
 			new InMemoryRegistry([
-				'a' => $this->mkBot('a', BotCategory::MONITORING, [
+				'a' => $this->mk_bot('a', BotCategory::MONITORING, [
 					'A'
 				])
 			]),
 			new InMemoryRegistry([
-				'b' => $this->mkBot('b', BotCategory::MONITORING, [
+				'b' => $this->mk_bot('b', BotCategory::MONITORING, [
 					'B'
 				])
 			]),
 			new InMemoryRegistry([
-				'c' => $this->mkBot('c', BotCategory::MONITORING, [
+				'c' => $this->mk_bot('c', BotCategory::MONITORING, [
 					'C'
 				])
 			])
@@ -590,36 +606,43 @@ final class MergedRegistryTest extends TestCase
 	{
 		$merged = new MergedRegistry([
 			new InMemoryRegistry([
-				'a' => $this->mkBot('a', BotCategory::MONITORING, [
+				'a' => $this->mk_bot('a', BotCategory::MONITORING, [
 					'A'
 				]),
-				'b' => $this->mkBot('b', BotCategory::MONITORING, [
+				'b' => $this->mk_bot('b', BotCategory::MONITORING, [
 					'B'
 				]),
-				'c' => $this->mkBot('c', BotCategory::MONITORING, [
+				'c' => $this->mk_bot('c', BotCategory::MONITORING, [
 					'C'
 				])
 			]),
 			new InMemoryRegistry([
 				// Only an override for 'a' — 'b' and 'c' stay from earlier.
-				'a' => $this->mkBot('a', BotCategory::AI_CRAWLER, [
+				'a' => $this->mk_bot('a', BotCategory::AI_CRAWLER, [
 					'A2'
 				])
 			])
 		]);
 
 		$this->assertCount(3, $merged->all());
-		$this->assertSame(BotCategory::AI_CRAWLER, $merged->get('a')->category, 'Ovevride category wins');
+		$def_a = $merged->get('a');
+		$this->assertNotNull($def_a);
+		$def_b = $merged->get('b');
+		$this->assertNotNull($def_b);
+		$this->assertSame(BotCategory::AI_CRAWLER, $def_a->category, 'Ovevride category wins');
 		$this->assertSame([
 			'A2'
-		], $merged->get('a')->user_agent_patterns, 'Override UA patterns win');
-		$this->assertSame(BotCategory::MONITORING, $merged->get('b')->category, 'Untouched bot retains original category');
+		], $def_a->user_agent_patterns, 'Override UA patterns win');
+		$this->assertSame(BotCategory::MONITORING, $def_b->category, 'Untouched bot retains original category');
 	}
 
 	// ============================================================
 	// Helpers (private)
 	// ============================================================
-	private function mkBot(string $id, BotCategory $category, array $ua_patterns): BotDefinition
+	/**
+	 * @param list<string> $ua_patterns
+	 */
+	private function mk_bot(string $id, BotCategory $category, array $ua_patterns): BotDefinition
 	{
 		return new BotDefinition(id: $id, name: "Bot {$id}", user_agent_patterns: $ua_patterns, host_patterns: [], ip_ranges: [], category: $category, default_action: BotAction::ALLOW);
 	}

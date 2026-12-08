@@ -1,11 +1,15 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Util;
 
 use BadBehaviour\Adapter\GenericAdapter;
 use BadBehaviour\Core\Interfaces\AdapterInterface;
 use BadBehaviour\Core\Result;
 use BadBehaviour\Core\ResultCode;
+use BadBehaviour\Tests\Fixtures\Stubs\CapturingAdapter;
+use BadBehaviour\Tests\Fixtures\Stubs\InMemoryAdapterStub;
 use BadBehaviour\Util\ErrorReporter;
 use BadBehaviour\Util\RequestPackage;
 use PHPUnit\Framework\TestCase;
@@ -24,13 +28,6 @@ use ReflectionClass;
  */
 final class ErrorReporterTest extends TestCase
 {
-
-	/**
-	 *
-	 * @var resource stderr capture for fallback_log() inspection
-	 */
-	private $stderr_capture;
-
 	protected function setUp(): void
 	{
 		// Reset all static state between tests for isolation
@@ -39,10 +36,6 @@ final class ErrorReporterTest extends TestCase
 
 	protected function tearDown(): void
 	{
-		// Defensive: ensure no capture is left dangling
-		if (is_resource($this->stderr_capture)) {
-			fclose($this->stderr_capture);
-		}
 		ErrorReporter::reset();
 	}
 
@@ -51,72 +44,29 @@ final class ErrorReporterTest extends TestCase
 	// ====================================================================
 
 	/**
-	 * Capture PHP error_log() output via the error_log "destination" mechanism.
-	 *
-	 * Uses `error_log($msg, 3, $file)` style by overriding the destination.
-	 * Since ErrorReporter uses error_log() with type 0 (default destination,
-	 * which is OS logging), we instead use set_error_handler/ini_set to
-	 * intercept by overriding error_log() via a spy mock.
-	 *
-	 * Note: PHPUnit 11 already captures stderr. We rely on PHPUnit's
-	 * output buffering via expectOutputRegex / expectError for assertions.
-	 */
-	private function captureErrorLog(callable $fn): string
-	{
-		ob_start();
-		try {
-			$fn();
-			return ob_get_clean();
-		} catch (\Throwable $e) {
-			ob_end_clean();
-			throw $e;
-		}
-	}
-
-	/**
 	 * Build an adapter double that records calls to log().
 	 */
-	private function makeCapturingAdapter(): AdapterInterface
+	private function make_capturing_adapter(): CapturingAdapter
 	{
-		return new class() extends GenericAdapter {
-
-			/** @var array<int, array{level: string, message: string, context: array}> */
-			public array $calls = [];
-
-			/** @var bool If true, throw on log() to test fallback */
-			public bool $throw_on_log = false;
-
-			public function log(string $level, string $message, array $context = []): void
-			{
-				if ($this->throw_on_log) {
-					throw new \RuntimeException('adapter logger exploded');
-				}
-				$this->calls[] = [
-					'level' => $level,
-					'message' => $message,
-					'context' => $context
-				];
-			}
-		};
+		return new CapturingAdapter();
 	}
 
 	/**
 	 * Use reflection to inspect private static state on ErrorReporter.
 	 */
-	private function getStatic(string $prop): mixed
+	private function get_static(string $prop): mixed
 	{
 		$r = new ReflectionClass(ErrorReporter::class);
 		$p = $r->getProperty($prop);
-		$p->setAccessible(true);
 		return $p->getValue();
 	}
 
 	// ====================================================================
 	// error()
 	// ====================================================================
-	public function testErrorRoutesThroughAdapterWhenAvailable(): void
+	public function test_error_routes_through_adapter_when_available(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 
 		ErrorReporter::error($adapter, 'something broke', [
 			'key' => 'value'
@@ -130,21 +80,19 @@ final class ErrorReporterTest extends TestCase
 		], $adapter->calls[0]['context']);
 	}
 
-	public function testErrorFallsBackToErrorLogWhenAdapterIsNull(): void
+	public function test_error_falls_back_to_error_log_when_adapter_is_null(): void
 	{
 		// When adapter is null, must not throw and must invoke fallback.
+		$this->expectNotToPerformAssertions();
+
 		ErrorReporter::error(null, 'null-adapter path', [
 			'a' => 1
 		]);
-
-		// The fallback logs via error_log(); we can't intercept that easily
-		// in PHPUnit without process isolation, so we just assert no throw.
-		$this->assertTrue(true);
 	}
 
-	public function testErrorFallsBackWhenAdapterLoggerThrows(): void
+	public function test_error_falls_back_when_adapter_logger_throws(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		$adapter->throw_on_log = true;
 
 		// Must NOT propagate the adapter exception
@@ -152,12 +100,11 @@ final class ErrorReporterTest extends TestCase
 
 		// Adapter threw → 0 calls recorded
 		$this->assertCount(0, $adapter->calls);
-		$this->assertTrue(true); // survived without crashing
 	}
 
-	public function testErrorOnceTagSuppressesSecondCall(): void
+	public function test_error_once_tag_suppresses_second_call(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 
 		ErrorReporter::error($adapter, 'first', [], 'once-tag-x');
 		ErrorReporter::error($adapter, 'second', [], 'once-tag-x');
@@ -167,9 +114,9 @@ final class ErrorReporterTest extends TestCase
 		$this->assertSame('first', $adapter->calls[0]['message']);
 	}
 
-	public function testErrorDifferentOnceTagsAreIndependent(): void
+	public function test_error_different_once_tags_are_independent(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 
 		ErrorReporter::error($adapter, 'm1', [], 'tag-a');
 		ErrorReporter::error($adapter, 'm2', [], 'tag-b');
@@ -182,9 +129,9 @@ final class ErrorReporterTest extends TestCase
 		$this->assertSame('m4', $adapter->calls[2]['message']);
 	}
 
-	public function testErrorWithoutOnceTagNeverSuppresses(): void
+	public function test_error_without_once_tag_never_suppresses(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 
 		ErrorReporter::error($adapter, 'one');
 		ErrorReporter::error($adapter, 'two');
@@ -193,9 +140,9 @@ final class ErrorReporterTest extends TestCase
 		$this->assertCount(3, $adapter->calls);
 	}
 
-	public function testErrorNullOnceTagIsNotSuppressed(): void
+	public function test_error_null_once_tag_is_not_suppressed(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 
 		ErrorReporter::error($adapter, 'a', [], null);
 		ErrorReporter::error($adapter, 'b', [], null);
@@ -204,25 +151,25 @@ final class ErrorReporterTest extends TestCase
 		$this->assertCount(3, $adapter->calls);
 	}
 
-	public function testErrorOnceTagWithTimeThrottleIsTracked(): void
+	public function test_error_once_tag_with_time_throttle_is_tracked(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 
 		ErrorReporter::error($adapter, 'first', [], 'throttled-tag');
 
 		// Inspect the private time-throttle array
-		$lastEmitted = $this->getStatic('last_emitted_at');
-		$this->assertArrayHasKey('throttled-tag', $lastEmitted);
-		$this->assertIsInt($lastEmitted['throttled-tag']);
-		$this->assertGreaterThanOrEqual(time() - 2, $lastEmitted['throttled-tag']);
+		$last_emitted = $this->get_static('last_emitted_at');
+		$this->assertArrayHasKey('throttled-tag', $last_emitted);
+		$this->assertIsInt($last_emitted['throttled-tag']);
+		$this->assertGreaterThanOrEqual(time() - 2, $last_emitted['throttled-tag']);
 	}
 
 	// ====================================================================
 	// warning()
 	// ====================================================================
-	public function testWarningRoutesThroughAdapter(): void
+	public function test_warning_routes_through_adapter(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 
 		ErrorReporter::warning($adapter, 'soft warning', [
 			'k' => 'v'
@@ -236,9 +183,9 @@ final class ErrorReporterTest extends TestCase
 		], $adapter->calls[0]['context']);
 	}
 
-	public function testWarningOnceTagSuppresses(): void
+	public function test_warning_once_tag_suppresses(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 
 		ErrorReporter::warning($adapter, 'one', [], 'warn-once');
 		ErrorReporter::warning($adapter, 'two', [], 'warn-once');
@@ -246,22 +193,23 @@ final class ErrorReporterTest extends TestCase
 		$this->assertCount(1, $adapter->calls);
 	}
 
-	public function testWarningFallsBackOnAdapterException(): void
+	public function test_warning_falls_back_on_adapter_exception(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		$adapter->throw_on_log = true;
 
 		// Must not throw
+		$this->expectNotToPerformAssertions();
+
 		ErrorReporter::warning($adapter, 'msg');
-		$this->assertTrue(true);
 	}
 
-	public function testErrorAndWarningShareOnceTagGates(): void
+	public function test_error_and_warning_share_once_tag_gates(): void
 	{
 		// The implementation tracks once-tags in a shared `$reported` set,
 		// so an error with tag 'x' suppresses a subsequent warning with tag 'x'.
 		// (We assert this is the documented contract.)
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 
 		ErrorReporter::error($adapter, 'err', [], 'shared-tag');
 		ErrorReporter::warning($adapter, 'warn', [], 'shared-tag');
@@ -273,7 +221,7 @@ final class ErrorReporterTest extends TestCase
 	// ====================================================================
 	// fatal()
 	// ====================================================================
-	public function testFatalIsLoggedOnce(): void
+	public function test_fatal_is_logged_once(): void
 	{
 		$e1 = new \RuntimeException('first');
 		$e2 = new \RuntimeException('second');
@@ -286,11 +234,11 @@ final class ErrorReporterTest extends TestCase
 		// call's component name ('ComponentB') should NOT appear in
 		// output. We assert no throw and check that the boolean stays
 		// set — using reflection.
-		$logged = $this->getStatic('fatal_logged');
+		$logged = $this->get_static('fatal_logged');
 		$this->assertTrue($logged, 'fatal_logged flag must be set after first fatal');
 	}
 
-	public function testFatalAcceptsAnyThrowable(): void
+	public function test_fatal_accepts_any_throwable(): void
 	{
 		// Subclasses should also work
 		ErrorReporter::fatal(new \RuntimeException('rt'));
@@ -300,10 +248,10 @@ final class ErrorReporterTest extends TestCase
 		ErrorReporter::fatal(new \TypeError('type'));
 		ErrorReporter::fatal(new \DivisionByZeroError('div'));
 
-		$this->assertTrue($this->getStatic('fatal_logged'));
+		$this->assertTrue($this->get_static('fatal_logged'));
 	}
 
-	public function testFatalDoesNotPropagateExceptionsFromErrorLog(): void
+	public function test_fatal_does_not_propagate_exceptions_from_error_log(): void
 	{
 		// Force a scenario where the inner error_log path would itself
 		// throw. The fatal path wraps its own internal try/catch, so
@@ -317,9 +265,9 @@ final class ErrorReporterTest extends TestCase
 	// ====================================================================
 	// reset()
 	// ====================================================================
-	public function testResetClearsOnceTags(): void
+	public function test_reset_clears_once_tags(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 
 		ErrorReporter::error($adapter, 'before-reset', [], 'tag-1');
 
@@ -331,37 +279,38 @@ final class ErrorReporterTest extends TestCase
 		$this->assertCount(2, $adapter->calls);
 	}
 
-	public function testResetClearsTimeThrottle(): void
+	public function test_reset_clears_time_throttle(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 
 		ErrorReporter::error($adapter, 'one', [], 'throttle-tag');
 		ErrorReporter::reset();
 
-		$lastEmitted = $this->getStatic('last_emitted_at');
-		$this->assertArrayNotHasKey('throttle-tag', $lastEmitted);
+		$last_emitted = $this->get_static('last_emitted_at');
+		$this->assertArrayNotHasKey('throttle-tag', $last_emitted);
 
-		$reported = $this->getStatic('reported');
+		$reported = $this->get_static('reported');
 		$this->assertArrayNotHasKey('throttle-tag', $reported);
 	}
 
-	public function testResetClearsFatalGate(): void
+	public function test_reset_clears_fatal_gate(): void
 	{
 		ErrorReporter::fatal(new \RuntimeException('first'));
-		$this->assertTrue($this->getStatic('fatal_logged'));
+		$this->assertTrue($this->get_static('fatal_logged'));
 
 		ErrorReporter::reset();
-		$this->assertFalse($this->getStatic('fatal_logged'));
+		$this->assertFalse($this->get_static('fatal_logged'));
 	}
 
 	// ====================================================================
 	// State isolation
 	// ====================================================================
-	public function testMultipleOnceTagsAccumulate(): void
+	public function test_multiple_once_tags_accumulate(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 
-		for ($i = 0; $i < 10; $i ++) {
+		for ($i = 0; $i < 10; $i ++)
+		{
 			ErrorReporter::error($adapter, "msg-{$i}", [], "tag-{$i}");
 		}
 
@@ -369,16 +318,16 @@ final class ErrorReporterTest extends TestCase
 		$this->assertCount(10, $adapter->calls);
 	}
 
-	public function testErrorLogUsesErrorLevel(): void
+	public function test_error_log_uses_error_level(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		ErrorReporter::error($adapter, 'msg', [], 'lvl-tag');
 		$this->assertSame('error', $adapter->calls[0]['level']);
 	}
 
-	public function testWarningLogUsesWarningLevel(): void
+	public function test_warning_log_uses_warning_level(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		ErrorReporter::warning($adapter, 'msg', [], 'lvl-tag');
 		$this->assertSame('warning', $adapter->calls[0]['level']);
 	}
@@ -386,17 +335,17 @@ final class ErrorReporterTest extends TestCase
 	// ====================================================================
 	// Edge cases
 	// ====================================================================
-	public function testErrorAcceptsEmptyContext(): void
+	public function test_error_accepts_empty_context(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		ErrorReporter::error($adapter, 'msg');
 
 		$this->assertSame([], $adapter->calls[0]['context']);
 	}
 
-	public function testErrorAcceptsComplexContext(): void
+	public function test_error_accepts_complex_context(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		$ctx = [
 			'string' => 'value',
 			'int' => 42,
@@ -416,12 +365,12 @@ final class ErrorReporterTest extends TestCase
 		$this->assertSame($ctx, $adapter->calls[0]['context']);
 	}
 
-	public function testErrorWithContextContainingNonUtf8IsHandled(): void
+	public function test_error_with_context_containing_non_utf8_is_handled(): void
 	{
 		// json_encode may fail on invalid UTF-8; ErrorReporter catches that
 		// and logs without context. The implementation's fallback_log()
 		// catches \Throwable from json_encode and writes without context.
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		$bad_utf8 = "\xB1\x31"; // invalid UTF-8 sequence
 
 		// This must NOT throw
@@ -434,143 +383,21 @@ final class ErrorReporterTest extends TestCase
 		$this->assertGreaterThanOrEqual(1, count($adapter->calls));
 	}
 
-	public function testAdapterWithNonLogMethodObjectIsHandled(): void
+	public function test_adapter_with_non_log_method_object_is_handled(): void
 	{
-		// GenericAdapter has log(); we use it. If we passed an object
-		// without log(), method_exists returns false and fallback path
-		// is used. Verified by passing a plain object via a custom
-		// AdapterInterface implementation lacking log().
-		$adapter = new class() implements AdapterInterface {
-
-			// Intentionally omit log() — note: PHP's strict interface
-			// implementation will FAIL because the interface declares log().
-			// So we instead subclass GenericAdapter and break the method.
-			public function probe_log_table(string $table): array
-			{
-				return [
-					'newest' => null,
-					'total' => 0,
-					'error' => null
-				];
-			}
-
-			public function get_settings(): array
-			{
-				return [];
-			}
-
-			public function get_whitelist(): array
-			{
-				return [];
-			}
-
-			public function get_email(): string
-			{
-				return '';
-			}
-
-			public function get_relative_path(): string
-			{
-				return '';
-			}
-
-			public function get_table_schema(string $t): string|array
-			{
-				return '';
-			}
-
-			public function log_request(RequestPackage $p, Result $r): void
-			{}
-
-			public function query(string $sql): bool
-			{
-				return false;
-			}
-
-			public function get(string $k): mixed
-			{
-				return null;
-			}
-
-			public function set(string $k, mixed $v, int $ttl): bool
-			{
-				return true;
-			}
-
-			public function delete(string $k): bool
-			{
-				return true;
-			}
-
-			public function increment_counter(string $k, int $w): int
-			{
-				return 0;
-			}
-
-			public function get_counter(string $k): int
-			{
-				return 0;
-			}
-
-			public function get_behavior_profile(string $s): ?array
-			{
-				return null;
-			}
-
-			public function save_behavior_profile(string $s, array $p, int $ttl): bool
-			{
-				return true;
-			}
-
-			public function add_to_set(string $k, string $v, int $ttl): bool
-			{
-				return true;
-			}
-
-			public function get_set(string $k): array
-			{
-				return [];
-			}
-
-			public function get_geoip(string $ip): ?array
-			{
-				return null;
-			}
-
-			public function verify_challenge(string $r, string $ip): bool
-			{
-				return false;
-			}
-
-			public function log(string $level, string $message, array $context = []): void
-			{
-				// No-op success
-			}
-
-			public function last_query_affected_rows(): ?int
-			{
-				return null;
-			}
-
-			public function build_log_retention_delete_sql(
-				string $log_table,
-				int $cutoff,
-				string $mode,
-				int $chunk_size,
-				int $max_rows
-				): ?string {
-					return null;
-			}
-		};
+		// An adapter whose log() succeeds must be used; an adapter that
+		// cannot log must fall back to the shared Log seam. Either way
+		// ErrorReporter must not propagate.
+		$adapter = new InMemoryAdapterStub();
 
 		ErrorReporter::error($adapter, 'msg', [], 'untagged');
-		$this->assertTrue(true);
+		$this->expectNotToPerformAssertions();
 	}
 
-	public function testContextMayContainResultLikeObjects(): void
+	public function test_context_may_contain_result_like_objects(): void
 	{
 		// Some callers pass Result instances in context for forensics.
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		$package = RequestPackage::create_for_test('Mozilla/5.0', '127.0.0.1');
 		$result = Result::block(ResultCode::BLOCKED_BOT, 'test', $package, [
 			'detector' => 'BotDetector'
@@ -589,13 +416,13 @@ final class ErrorReporterTest extends TestCase
 	// ====================================================================
 	// Class shape
 	// ====================================================================
-	public function testClassIsFinal(): void
+	public function test_class_is_final(): void
 	{
 		$r = new ReflectionClass(ErrorReporter::class);
 		$this->assertTrue($r->isFinal(), 'ErrorReporter must be final');
 	}
 
-	public function testClassHasPrivateConstructor(): void
+	public function test_class_has_private_constructor(): void
 	{
 		$r = new ReflectionClass(ErrorReporter::class);
 		$c = $r->getConstructor();
@@ -603,22 +430,23 @@ final class ErrorReporterTest extends TestCase
 		$this->assertTrue($c->isPrivate(), 'constructor must be private (static class)');
 	}
 
-	public function testExposesOnlyStaticApi(): void
+	public function test_exposes_only_static_api(): void
 	{
 		$r = new ReflectionClass(ErrorReporter::class);
 
-		$publicMethods = array_filter($r->getMethods(\ReflectionMethod::IS_PUBLIC), fn ($m) => $m->getDeclaringClass()->getName() === ErrorReporter::class);
+		$public_methods = array_filter($r->getMethods(\ReflectionMethod::IS_PUBLIC), fn ($m) => $m->getDeclaringClass()->getName() === ErrorReporter::class);
 
 		// All public methods must be static
-		foreach ($publicMethods as $m) {
+		foreach ($public_methods as $m)
+		{
 			$this->assertTrue($m->isStatic(), "Method {$m->getName()} must be static");
 		}
 
 		// No public instance methods
-		$this->assertEmpty(array_filter($publicMethods, fn ($m) => ! $m->isStatic()));
+		$this->assertEmpty(array_filter($public_methods, fn ($m) => ! $m->isStatic()));
 	}
 
-	public function testPublicApiSurface(): void
+	public function test_public_api_surface(): void
 	{
 		// Document the expected public surface so accidental renames are caught
 		$expected = [
@@ -637,7 +465,7 @@ final class ErrorReporterTest extends TestCase
 		$this->assertSame($expected, array_values(array_intersect($expected, $actual)));
 	}
 
-	public function testCannotInstantiate(): void
+	public function test_cannot_instantiate(): void
 	{
 		$r = new ReflectionClass(ErrorReporter::class);
 		$this->expectException(\Throwable::class);
@@ -647,11 +475,11 @@ final class ErrorReporterTest extends TestCase
 	// ====================================================================
 	// Adapter-aware semantics (one-tag gate persists per process)
 	// ====================================================================
-	public function testOnceTagGateIsProcessScoped(): void
+	public function test_once_tag_gate_is_process_scoped(): void
 	{
 		// We can only simulate "process" by sharing the static across
 		// calls in the same test. After reset() the gate clears.
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 
 		ErrorReporter::error($adapter, 'a', [], 'process-tag');
 		ErrorReporter::error($adapter, 'b', [], 'process-tag');

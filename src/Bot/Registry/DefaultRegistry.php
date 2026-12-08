@@ -33,10 +33,10 @@ use BadBehaviour\Bot\RegistryTokens;
  */
 class DefaultRegistry implements RegistryInterface
 {
-	/** Lazily built UA index: lowercase fragment => [bot_id, ...] */
+	/** @var array<string, list<string>>|null Lazily built UA index: lowercase fragment => [bot_id, ...] */
 	private ?array $ua_index = null;
 
-	/** Lazily built token index: token => [bot_id, ...] */
+	/** @var array<string, list<string>>|null Lazily built token index: token => [bot_id, ...] */
 	private ?array $ua_token_index = null;
 
 	// ========================================================================
@@ -73,8 +73,10 @@ class DefaultRegistry implements RegistryInterface
 
 	public function get(string $bot_id): ?BotDefinition
 	{
-		foreach ($this->all() as $id => $def) {
-			if ($id === $bot_id) {
+		foreach ($this->all() as $id => $def)
+		{
+			if ($id === $bot_id)
+			{
 				return $def;
 			}
 		}
@@ -86,7 +88,8 @@ class DefaultRegistry implements RegistryInterface
 		// Strip URLs and parenthetical noise BEFORE matching.
 		$ua_clean = $this->strip_ua_noise($ua);
 
-		if ($ua_clean === '') {
+		if ($ua_clean === '')
+		{
 			return [];
 		}
 
@@ -97,24 +100,37 @@ class DefaultRegistry implements RegistryInterface
 
 		// === Pass 1: Exact token match (word boundaries) ===
 		// Split into tokens on non-alphanumeric boundaries
-		$tokens = preg_split('/[^a-z0-9]+/', $ua_lower);
+		$tokens = preg_split('/[^a-z0-9]+/', $ua_lower) ?: [];
 		$tokens = array_filter($tokens, fn($t) => strlen($t) >= 4);
 
-		foreach ($tokens as $token) {
-			if (isset($this->ua_index[$token])) {
-				foreach ($this->ua_index[$token] as $id) {
+		foreach ($tokens as $token)
+		{
+			if (isset($this->ua_index[$token]))
+			{
+				foreach ($this->ua_index[$token] as $id)
+				{
 					$matched[$id] = true;
 				}
 			}
 		}
 
-		// === Pass 2: Substring match for multi-word patterns only ===
-		// Only for patterns that contain spaces/hyphens (e.g., "Googlebot", "SemrushBot")
-		// Skip single-word tokens already handled above.
-		foreach ($this->ua_index as $fragment => $bot_ids) {
-			if (str_contains($fragment, ' ') || str_contains($fragment, '-')) {
-				if (str_contains($ua_lower, $fragment)) {
-					foreach ($bot_ids as $id) {
+		// === Pass 2: Substring match for compound patterns only ===
+		// Compound patterns contain a separator (space, hyphen, dot or
+		// underscore) and therefore cannot be expressed as a single
+		// alphanumeric token — e.g. "Mail.RU_Bot", "rambler.ru",
+		// "Google-Agent". Those are matched as a plain substring.
+		//
+		// Single-word patterns (e.g. "Googlebot") are deliberately NOT
+		// substring-matched: they would match inside unrelated words and
+		// produce false positives. Those are covered by Pass 1.
+		foreach ($this->ua_index as $fragment => $bot_ids)
+		{
+			if (preg_match('/[^a-z0-9]/', $fragment) === 1)
+			{
+				if (str_contains($ua_lower, $fragment))
+				{
+					foreach ($bot_ids as $id)
+					{
 						$matched[$id] = true;
 					}
 				}
@@ -137,49 +153,55 @@ class DefaultRegistry implements RegistryInterface
 	private function strip_ua_noise(string $ua): string
 	{
 		// 1. Remove URLs (http://..., https://...) from anywhere in the string
-		$ua = preg_replace('/https?:\/\/[^\s\)]+/i', '', $ua);
+		$ua = preg_replace('/https?:\/\/[^\s\)]+/i', '', $ua) ?? $ua;
 
 		// 2. Remove trailing "+http://..." patterns inside parentheticals
 		//    (the "+http://..." is the noise; "compatible; Googlebot/2.1" is signal)
-		$ua = preg_replace('/\s*\+\S+/', '', $ua);
+		$ua = preg_replace('/\s*\+\S+/', '', $ua) ?? $ua;
 
 		// 3. Normalize whitespace (multiple spaces, spaces before ) )
-		$ua = preg_replace('/\s+/', ' ', $ua);
-		$ua = preg_replace('/\s+\)/', ')', $ua);
+		$ua = preg_replace('/\s+/', ' ', $ua) ?? $ua;
+		$ua = preg_replace('/\s+\)/', ')', $ua) ?? $ua;
 
 		return trim($ua);
 	}
 
 	public function find_by_tokens(string $ua): array
 	{
-		if ($ua === '') {
+		if ($ua === '')
+		{
 			return [];
 		}
 
 		// Use cleaned UA for token matching too
 		$ua_clean = $this->strip_ua_noise($ua);
-		if ($ua_clean === '') {
+		if ($ua_clean === '')
+		{
 			return [];
 		}
 
 		$this->ensure_token_index();
 
 		$ua_lower = strtolower($ua_clean);
-		$tokens = preg_split('/[^a-z0-9]+/', $ua_lower);
+		$tokens = preg_split('/[^a-z0-9]+/', $ua_lower) ?: [];
 		$min_len = RegistryTokens::MIN_TOKEN_LENGTH;
 		$tokens = array_filter(
 			$tokens,
 			fn($t) => strlen($t) >= $min_len && !in_array($t, RegistryTokens::NOISE, true)
 		);
 
-		if (empty($tokens)) {
+		if (empty($tokens))
+		{
 			return [];
 		}
 
 		$matched = [];
-		foreach ($tokens as $token) {
-			if (isset($this->ua_token_index[$token])) {
-				foreach ($this->ua_token_index[$token] as $id) {
+		foreach ($tokens as $token)
+		{
+			if (isset($this->ua_token_index[$token]))
+			{
+				foreach ($this->ua_token_index[$token] as $id)
+				{
 					$matched[$id] = true;
 				}
 			}
@@ -189,14 +211,18 @@ class DefaultRegistry implements RegistryInterface
 
 	private function ensure_ua_index(): void
 	{
-		if ($this->ua_index !== null) {
+		if ($this->ua_index !== null)
+		{
 			return;
 		}
 		$this->ua_index = [];
-		foreach ($this->all() as $bot_id => $def) {
-			foreach ($def->user_agent_patterns as $pattern) {
+		foreach ($this->all() as $bot_id => $def)
+		{
+			foreach ($def->user_agent_patterns as $pattern)
+			{
 				$key = strtolower($pattern);
-				if ($key === '' || strlen($key) < 4) {
+				if ($key === '' || strlen($key) < 4)
+				{
 					continue;
 				}
 				$this->ua_index[$key][] = $bot_id;
@@ -206,17 +232,22 @@ class DefaultRegistry implements RegistryInterface
 
 	private function ensure_token_index(): void
 	{
-		if ($this->ua_token_index !== null) {
+		if ($this->ua_token_index !== null)
+		{
 			return;
 		}
 		$this->ua_token_index = [];
 		$min_len = RegistryTokens::MIN_TOKEN_LENGTH;
-		foreach ($this->all() as $bot_id => $def) {
-			foreach ($def->user_agent_patterns as $pattern) {
+		foreach ($this->all() as $bot_id => $def)
+		{
+			foreach ($def->user_agent_patterns as $pattern)
+			{
 				$lower = strtolower($pattern);
-				$tokens = preg_split('/[^a-z0-9]+/', $lower);
-				foreach ($tokens as $token) {
-					if (strlen($token) >= $min_len && !in_array($token, RegistryTokens::NOISE, true)) {
+					$tokens = preg_split('/[^a-z0-9]+/', $lower) ?: [];
+				foreach ($tokens as $token)
+				{
+					if (strlen($token) >= $min_len && !in_array($token, RegistryTokens::NOISE, true))
+					{
 						$this->ua_token_index[$token][] = $bot_id;
 					}
 				}
@@ -293,8 +324,11 @@ class DefaultRegistry implements RegistryInterface
 			'google_user_triggered_agents' => new BotDefinition(
 				id: 'google_user_triggered_agents',
 				name: 'Google User-Triggered Agents',
-				user_agent_patterns: [],
-				host_patterns: [],
+				// Google-Agent: agents hosted on Google infrastructure that
+				// navigate the web on behalf of a user. Their IP ranges live
+				// in user-triggered-agents.json.
+				user_agent_patterns: ['Google-Agent'],
+				host_patterns: ['googleusercontent.com', 'google.com'],
 				ip_ranges: [
 					// From user-triggered-agents.json - stable blocks
 					'136.121.0.0/16',
@@ -305,10 +339,13 @@ class DefaultRegistry implements RegistryInterface
 				ip_ranges_feed_urls: [
 					'https://developers.google.com/static/crawling/ipranges/user-triggered-agents.json',
 				],
-				verify_dns: true,
+				// No reverse-DNS mask is published for these agents — Google
+				// documents them as direct IP matches only.
+				verify_dns: false,
 				dns_suffixes: [],
 				category: BotCategory::SEARCH_ENGINE,
 				robots_txt_token: 'Googlebot',
+				description: 'Google-Agent: agents hosted on Google infrastructure that act on user request. Verified by IP range only.',
 			),
 			'bingbot' => new BotDefinition(
 				id: 'bingbot',
@@ -1678,6 +1715,9 @@ class DefaultRegistry implements RegistryInterface
 		];
 	}
 
+	/**
+	 * @return array<string, BotDefinition>
+	 */
 	public function utility_bots(): array
 	{
 		// Utility bots that don't fit cleanly into another category.

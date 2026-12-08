@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BadBehaviour\Bot;
 
 enum BotCategory: string
@@ -23,7 +25,8 @@ enum BotCategory: string
 	 */
 	public function label(): string
 	{
-		return match($this) {
+		return match($this)
+		{
 			self::SEARCH_ENGINE         => 'Search Engine',
 			self::AI_CRAWLER            => 'AI Crawler',
 			self::SOCIAL_CRAWLER        => 'Social Crawler',
@@ -46,7 +49,8 @@ enum BotCategory: string
 	 */
 	public function default_action_hint(): string
 	{
-		return match($this) {
+		return match($this)
+		{
 			// Revenue / uptime critical — always allow
 			self::SHOPPING_CRAWLER,
 			self::CLOUD_INFRASTRUCTURE,

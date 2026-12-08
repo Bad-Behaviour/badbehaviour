@@ -35,13 +35,13 @@ use BadBehaviour\Bot\RegistryTokens;
  */
 class InMemoryRegistry implements RegistryInterface
 {
-	/** Bot definitions by category, lazily partitioned. */
+	/** @var array<string, array<string, BotDefinition>> Bot definitions by category, lazily partitioned. */
 	private array $by_category = [];
 
-	/** Lazily built UA index: lowercase fragment => [bot_id, ...] */
+	/** @var array<string, list<string>>|null Lazily built UA index: lowercase fragment => [bot_id, ...] */
 	private ?array $ua_index = null;
 
-	/** Lazily built token index: token => [bot_id, ...] */
+	/** @var array<string, list<string>>|null Lazily built token index: token => [bot_id, ...] */
 	private ?array $ua_token_index = null;
 
 	/**
@@ -50,20 +50,24 @@ class InMemoryRegistry implements RegistryInterface
 	 */
 	public function __construct(array $bots = [])
 	{
-		foreach ($bots as $id => $def) {
-			if (!$def instanceof BotDefinition) {
+		foreach ($bots as $id => $def)
+		{
+			if (!$def instanceof BotDefinition)
+			{
 				throw new \InvalidArgumentException(
 					"InMemoryRegistry: entry '{$id}' is not a BotDefinition"
 				);
 			}
-			if (empty($def->user_agent_patterns)) {
+			if (empty($def->user_agent_patterns))
+			{
 				throw new \InvalidArgumentException(
 					"InMemoryRegistry: bot '{$id}' has empty user_agent_patterns"
 				);
 			}
 		}
 
-		foreach ($bots as $id => $def) {
+		foreach ($bots as $id => $def)
+		{
 			$cat = $def->category->value;
 			$this->by_category[$cat][$id] = $def;
 		}
@@ -76,8 +80,10 @@ class InMemoryRegistry implements RegistryInterface
 	public function all(): array
 	{
 		$merged = [];
-		foreach ($this->by_category as $bots) {
-			foreach ($bots as $id => $def) {
+		foreach ($this->by_category as $bots)
+		{
+			foreach ($bots as $id => $def)
+			{
 				$merged[$id] = $def;
 			}
 		}
@@ -87,7 +93,8 @@ class InMemoryRegistry implements RegistryInterface
 	public function count(): int
 	{
 		$n = 0;
-		foreach ($this->by_category as $bots) {
+		foreach ($this->by_category as $bots)
+		{
 			$n += count($bots);
 		}
 		return $n;
@@ -95,8 +102,10 @@ class InMemoryRegistry implements RegistryInterface
 
 	public function has(string $bot_id): bool
 	{
-		foreach ($this->by_category as $bots) {
-			if (isset($bots[$bot_id])) {
+		foreach ($this->by_category as $bots)
+		{
+			if (isset($bots[$bot_id]))
+			{
 				return true;
 			}
 		}
@@ -105,8 +114,10 @@ class InMemoryRegistry implements RegistryInterface
 
 	public function get(string $bot_id): ?BotDefinition
 	{
-		foreach ($this->by_category as $bots) {
-			if (isset($bots[$bot_id])) {
+		foreach ($this->by_category as $bots)
+		{
+			if (isset($bots[$bot_id]))
+			{
 				return $bots[$bot_id];
 			}
 		}
@@ -116,21 +127,26 @@ class InMemoryRegistry implements RegistryInterface
 	public function find_by_ua(string $ua): array
 	{
 		$ua_lower = strtolower($ua);
-		if ($ua_lower === '') {
+		if ($ua_lower === '')
+		{
 			return [];
 		}
 
 		$this->ensure_ua_index();
 
 		$matched = [];
-		foreach ($this->ua_index as $fragment => $bot_ids) {
+		foreach ($this->ua_index as $fragment => $bot_ids)
+		{
 			// Fragments shorter than 4 chars are noise — same threshold
 			// the legacy Registry used to avoid false positives.
-			if (strlen($fragment) < 4) {
+			if (strlen($fragment) < 4)
+			{
 				continue;
 			}
-			if (str_contains($ua_lower, $fragment)) {
-				foreach ($bot_ids as $id) {
+			if (str_contains($ua_lower, $fragment))
+			{
+				foreach ($bot_ids as $id)
+				{
 					$matched[$id] = true;
 				}
 			}
@@ -140,28 +156,33 @@ class InMemoryRegistry implements RegistryInterface
 
 	public function find_by_tokens(string $ua): array
 	{
-		if ($ua === '') {
+		if ($ua === '')
+		{
 			return [];
 		}
 
 		$this->ensure_token_index();
 
 		$ua_lower = strtolower($ua);
-		$tokens = preg_split('/[^a-z0-9]+/', $ua_lower);
+		$tokens = preg_split('/[^a-z0-9]+/', $ua_lower) ?: [];
 		$min_len = RegistryTokens::MIN_TOKEN_LENGTH;
 		$tokens = array_filter(
 			$tokens,
 			fn($t) => strlen($t) >= $min_len && !in_array($t, RegistryTokens::NOISE, true)
 		);
 
-		if (empty($tokens)) {
+		if (empty($tokens))
+		{
 			return [];
 		}
 
 		$matched = [];
-		foreach ($tokens as $token) {
-			if (isset($this->ua_token_index[$token])) {
-				foreach ($this->ua_token_index[$token] as $id) {
+		foreach ($tokens as $token)
+		{
+			if (isset($this->ua_token_index[$token]))
+			{
+				foreach ($this->ua_token_index[$token] as $id)
+				{
 					$matched[$id] = true;
 				}
 			}
@@ -253,10 +274,13 @@ class InMemoryRegistry implements RegistryInterface
 	 */
 	public function remove(string $bot_id): bool
 	{
-		foreach ($this->by_category as $cat => $bots) {
-			if (isset($bots[$bot_id])) {
+		foreach ($this->by_category as $cat => $bots)
+		{
+			if (isset($bots[$bot_id]))
+			{
 				unset($this->by_category[$cat][$bot_id]);
-				if (empty($this->by_category[$cat])) {
+				if (empty($this->by_category[$cat]))
+				{
 					unset($this->by_category[$cat]);
 				}
 				$this->ua_index = null;
@@ -273,14 +297,18 @@ class InMemoryRegistry implements RegistryInterface
 
 	private function ensure_ua_index(): void
 	{
-		if ($this->ua_index !== null) {
+		if ($this->ua_index !== null)
+		{
 			return;
 		}
 		$this->ua_index = [];
-		foreach ($this->all() as $bot_id => $def) {
-			foreach ($def->user_agent_patterns as $pattern) {
+		foreach ($this->all() as $bot_id => $def)
+		{
+			foreach ($def->user_agent_patterns as $pattern)
+			{
 				$key = strtolower($pattern);
-				if ($key === '' || strlen($key) < 4) {
+				if ($key === '' || strlen($key) < 4)
+				{
 					continue;
 				}
 				$this->ua_index[$key][] = $bot_id;
@@ -290,17 +318,22 @@ class InMemoryRegistry implements RegistryInterface
 
 	private function ensure_token_index(): void
 	{
-		if ($this->ua_token_index !== null) {
+		if ($this->ua_token_index !== null)
+		{
 			return;
 		}
 		$this->ua_token_index = [];
 		$min_len = RegistryTokens::MIN_TOKEN_LENGTH;
-		foreach ($this->all() as $bot_id => $def) {
-			foreach ($def->user_agent_patterns as $pattern) {
+		foreach ($this->all() as $bot_id => $def)
+		{
+			foreach ($def->user_agent_patterns as $pattern)
+			{
 				$lower = strtolower($pattern);
-				$tokens = preg_split('/[^a-z0-9]+/', $lower);
-				foreach ($tokens as $token) {
-					if (strlen($token) >= $min_len && !in_array($token, RegistryTokens::NOISE, true)) {
+				$tokens = preg_split('/[^a-z0-9]+/', $lower) ?: [];
+				foreach ($tokens as $token)
+				{
+					if (strlen($token) >= $min_len && !in_array($token, RegistryTokens::NOISE, true))
+					{
 						$this->ua_token_index[$token][] = $bot_id;
 					}
 				}

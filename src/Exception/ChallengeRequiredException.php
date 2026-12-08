@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BadBehaviour\Exception;
 
 use BadBehaviour\Core\Result;
@@ -26,7 +28,7 @@ class ChallengeRequiredException extends \RuntimeException
 		return $this->result->code;
 	}
 
-	public function get_package(): RequestPackage
+	public function get_package(): ?RequestPackage
 	{
 		return $this->result->package;
 	}
@@ -47,7 +49,8 @@ class ChallengeRequiredException extends \RuntimeException
 		$config = \BadBehaviour\Configuration::from_array([]);
 		$adapter = new \BadBehaviour\Adapter\GenericAdapter();
 
-		return match($this->result->metadata['challenge_provider'] ?? 'builtin') {
+		return match($this->result->metadata['challenge_provider'] ?? 'builtin')
+		{
 			'hcaptcha'    => new \BadBehaviour\Challenge\HCaptchaChallenge($config),
 			'recaptcha'   => new \BadBehaviour\Challenge\RecaptchaChallenge($config),
 			'turnstile'   => new \BadBehaviour\Challenge\TurnstileChallenge($config),

@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Bot\Registry;
 
 use BadBehaviour\Bot\BotAction;
@@ -58,6 +60,9 @@ final class DefaultRegistryTest extends TestCase
 		return new DefaultRegistry();
 	}
 
+	/**
+	 * @return list<string>
+	 */
 	private function all_bot_ids(DefaultRegistry $registry): array
 	{
 		return array_keys($registry->all());
@@ -91,7 +96,8 @@ final class DefaultRegistryTest extends TestCase
 	public function test_no_empty_bot_ids(): void
 	{
 		$registry = $this->get_default();
-		foreach ($registry->all() as $id => $def) {
+		foreach ($registry->all() as $id => $def)
+		{
 			$this->assertNotEmpty($id);
 			$this->assertIsString($id);
 		}
@@ -100,7 +106,8 @@ final class DefaultRegistryTest extends TestCase
 	public function test_bot_id_matches_definition_id(): void
 	{
 		$registry = $this->get_default();
-		foreach ($registry->all() as $id => $def) {
+		foreach ($registry->all() as $id => $def)
+		{
 			$this->assertSame($id, $def->id);
 		}
 	}
@@ -111,7 +118,8 @@ final class DefaultRegistryTest extends TestCase
 	public function test_every_bot_has_at_least_one_user_agent_pattern(): void
 	{
 		$registry = $this->get_default();
-		foreach ($registry->all() as $id => $def) {
+		foreach ($registry->all() as $id => $def)
+		{
 			$this->assertNotEmpty($def->user_agent_patterns, "Bot '{$id}' has no user_agent_patterns");
 		}
 	}
@@ -119,8 +127,10 @@ final class DefaultRegistryTest extends TestCase
 	public function test_every_user_agent_pattern_is_a_string(): void
 	{
 		$registry = $this->get_default();
-		foreach ($registry->all() as $id => $def) {
-			foreach ($def->user_agent_patterns as $i => $pattern) {
+		foreach ($registry->all() as $id => $def)
+		{
+			foreach ($def->user_agent_patterns as $i => $pattern)
+			{
 				$this->assertIsString($pattern, "Bot '{$id}' has non-string UA pattern at index {$i}");
 			}
 		}
@@ -129,8 +139,10 @@ final class DefaultRegistryTest extends TestCase
 	public function test_every_user_agent_pattern_is_non_empty(): void
 	{
 		$registry = $this->get_default();
-		foreach ($registry->all() as $id => $def) {
-			foreach ($def->user_agent_patterns as $i => $pattern) {
+		foreach ($registry->all() as $id => $def)
+		{
+			foreach ($def->user_agent_patterns as $i => $pattern)
+			{
 				$this->assertNotEmpty(trim((string) $pattern), "Bot '{$id}' has empty UA pattern at index {$i}");
 			}
 		}
@@ -141,10 +153,13 @@ final class DefaultRegistryTest extends TestCase
 		$registry = $this->get_default();
 		$min_useful_length = 4;
 
-		foreach ($registry->all() as $id => $def) {
+		foreach ($registry->all() as $id => $def)
+		{
 			$has_long_enough = false;
-			foreach ($def->user_agent_patterns as $pattern) {
-				if (strlen((string) $pattern) >= $min_useful_length) {
+			foreach ($def->user_agent_patterns as $pattern)
+			{
+				if (strlen((string) $pattern) >= $min_useful_length)
+				{
 					$has_long_enough = true;
 					break;
 				}
@@ -161,7 +176,8 @@ final class DefaultRegistryTest extends TestCase
 		$registry = $this->get_default();
 		$valid_categories = array_column(BotCategory::cases(), 'value');
 
-		foreach ($registry->all() as $id => $def) {
+		foreach ($registry->all() as $id => $def)
+		{
 			$this->assertContains($def->category->value, $valid_categories, "Bot '{$id}' has invalid category '{$def->category->value}'");
 		}
 	}
@@ -169,7 +185,8 @@ final class DefaultRegistryTest extends TestCase
 	public function test_every_bot_category_is_a_botcategory_enum_instance(): void
 	{
 		$registry = $this->get_default();
-		foreach ($registry->all() as $id => $def) {
+		foreach ($registry->all() as $id => $def)
+		{
 			$this->assertInstanceOf(BotCategory::class, $def->category, "Bot '{$id}' category is not a BotCategory enum");
 		}
 	}
@@ -191,18 +208,22 @@ final class DefaultRegistryTest extends TestCase
 			'residential_crawlers'
 		];
 
-		foreach ($registry->all() as $id => $def) {
+		foreach ($registry->all() as $id => $def)
+		{
 			// KNOWN LIMITATION: 'iabot' is in utility_bots() but is
 			// categorized as ARCHIVE_CRAWLER. It does not appear in
 			// archive_crawlers() because that accessor iterates the
 			// archive_crawlers() definition list, not all().
-			if ($id === 'iabot') {
+			if ($id === 'iabot')
+			{
 				continue;
 			}
 
 			$appearances = 0;
-			foreach ($accessors as $method) {
-				if (isset($registry->$method()[$id])) {
+			foreach ($accessors as $method)
+			{
+				if (isset($registry->$method()[$id]))
+				{
 					$appearances ++;
 				}
 			}
@@ -216,8 +237,10 @@ final class DefaultRegistryTest extends TestCase
 	public function test_every_ip_range_is_a_non_empty_string(): void
 	{
 		$registry = $this->get_default();
-		foreach ($registry->all() as $id => $def) {
-			foreach ($def->ip_ranges as $i => $cidr) {
+		foreach ($registry->all() as $id => $def)
+		{
+			foreach ($def->ip_ranges as $i => $cidr)
+			{
 				$this->assertIsString($cidr, "Bot '{$id}' has non-string IP range at index {$i}");
 				$this->assertNotEmpty(trim($cidr), "Bot '{$id}' has empty IP range at index {$i}");
 			}
@@ -229,9 +252,12 @@ final class DefaultRegistryTest extends TestCase
 		$registry = $this->get_default();
 
 		$failures = [];
-		foreach ($registry->all() as $id => $def) {
-			foreach ($def->ip_ranges as $cidr) {
-				if (! $this->cidr_is_parseable((string) $cidr)) {
+		foreach ($registry->all() as $id => $def)
+		{
+			foreach ($def->ip_ranges as $cidr)
+			{
+				if (! $this->cidr_is_parseable((string) $cidr))
+				{
 					$failures[] = "Bot '{$id}' has unparseable CIDR '{$cidr}'";
 				}
 			}
@@ -242,7 +268,8 @@ final class DefaultRegistryTest extends TestCase
 
 	private function cidr_is_parseable(string $cidr): bool
 	{
-		if (! str_contains($cidr, '/')) {
+		if (! str_contains($cidr, '/'))
+		{
 			return false;
 		}
 
@@ -254,12 +281,19 @@ final class DefaultRegistryTest extends TestCase
 		$mask = (int) trim($mask);
 
 		$is_ipv6 = filter_var($network, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false;
-		if ($is_ipv6) {
+		if ($is_ipv6)
+		{
 			if ($mask < 0 || $mask > 128)
+			{
 				return false;
-		} else {
+			}
+		}
+		else
+		{
 			if ($mask < 0 || $mask > 32)
+			{
 				return false;
+			}
 		}
 
 		return IpUtil::match_cidr($network, $cidr);
@@ -276,14 +310,17 @@ final class DefaultRegistryTest extends TestCase
 		$this->assertNotEmpty($cloud, 'DefaultRegistry must ship cloud_infrastructure bots');
 	}
 
-	#[DataProvider('expectedCloudBotProvider')]
+	#[DataProvider('expected_cloud_bot_provider')]
 	public function test_expected_cloud_bot_is_present(string $bot_id): void
 	{
 		$registry = $this->get_default();
 		$this->assertTrue($registry->has($bot_id), "DefaultRegistry must ship cloud_infrastructure bot '{$bot_id}'");
 	}
 
-	public static function expectedCloudBotProvider(): array
+	/**
+	 * @return array<string, list<string>>
+	 */
+	public static function expected_cloud_bot_provider(): array
 	{
 		return [
 			'Cloudflare' => [
@@ -308,12 +345,14 @@ final class DefaultRegistryTest extends TestCase
 	{
 		$registry = $this->get_default();
 
-		foreach ($registry->cloud_infrastructure() as $id => $def) {
+		foreach ($registry->cloud_infrastructure() as $id => $def)
+		{
 			// KNOWN LIMITATION: aws_elb_health has empty ip_ranges and
 			// verify_dns=false. It matches by UA pattern only ('ELB-HealthChecker').
 			// This is technically not as robust as IP-range matching, but
 			// the UA pattern is distinctive enough.
-			if ($id === 'aws_elb_health') {
+			if ($id === 'aws_elb_health')
+			{
 				continue;
 			}
 
@@ -324,7 +363,8 @@ final class DefaultRegistryTest extends TestCase
 	public function test_cloud_infrastructure_bots_have_default_action_allow(): void
 	{
 		$registry = $this->get_default();
-		foreach ($registry->cloud_infrastructure() as $id => $def) {
+		foreach ($registry->cloud_infrastructure() as $id => $def)
+		{
 			$this->assertSame(BotAction::ALLOW, $def->default_action, "Cloud bot '{$id}' has default_action={$def->default_action->value}, expected ALLOW");
 		}
 	}
@@ -335,7 +375,8 @@ final class DefaultRegistryTest extends TestCase
 	public function test_every_bot_has_a_name(): void
 	{
 		$registry = $this->get_default();
-		foreach ($registry->all() as $id => $def) {
+		foreach ($registry->all() as $id => $def)
+		{
 			$this->assertNotEmpty($def->name, "Bot '{$id}' has an empty name");
 		}
 	}
@@ -343,7 +384,8 @@ final class DefaultRegistryTest extends TestCase
 	public function test_every_bot_has_a_default_action_enum(): void
 	{
 		$registry = $this->get_default();
-		foreach ($registry->all() as $id => $def) {
+		foreach ($registry->all() as $id => $def)
+		{
 			$this->assertInstanceOf(BotAction::class, $def->default_action, "Bot '{$id}' default_action is not a BotAction enum");
 		}
 	}
@@ -351,7 +393,8 @@ final class DefaultRegistryTest extends TestCase
 	public function test_every_bot_host_patterns_is_array(): void
 	{
 		$registry = $this->get_default();
-		foreach ($registry->all() as $id => $def) {
+		foreach ($registry->all() as $id => $def)
+		{
 			$this->assertIsArray($def->host_patterns, "Bot '{$id}' host_patterns must be an array");
 		}
 	}
@@ -359,7 +402,8 @@ final class DefaultRegistryTest extends TestCase
 	public function test_every_bot_dns_suffixes_is_array(): void
 	{
 		$registry = $this->get_default();
-		foreach ($registry->all() as $id => $def) {
+		foreach ($registry->all() as $id => $def)
+		{
 			$this->assertIsArray($def->dns_suffixes, "Bot '{$id}' dns_suffixes must be an array");
 		}
 	}
@@ -371,8 +415,10 @@ final class DefaultRegistryTest extends TestCase
 	{
 		$registry = $this->get_default();
 		$violations = [];
-		foreach ($registry->all() as $id => $def) {
-			if ($def->verify_dns && empty($def->dns_suffixes)) {
+		foreach ($registry->all() as $id => $def)
+		{
+			if ($def->verify_dns && empty($def->dns_suffixes))
+			{
 				$violations[] = $id;
 			}
 		}
@@ -382,8 +428,10 @@ final class DefaultRegistryTest extends TestCase
 	public function test_robots_txt_token_is_string_or_null(): void
 	{
 		$registry = $this->get_default();
-		foreach ($registry->all() as $id => $def) {
-			if ($def->robots_txt_token !== null) {
+		foreach ($registry->all() as $id => $def)
+		{
+			if ($def->robots_txt_token !== null)
+			{
 				$this->assertIsString($def->robots_txt_token, "Bot '{$id}' robots_txt_token must be null or string");
 			}
 		}
@@ -427,10 +475,10 @@ final class DefaultRegistryTest extends TestCase
 		$registry = $this->get_default();
 		$all = $registry->all();
 
-		$this->assertIsArray($all);
 		$this->assertSame($registry->count(), count($all));
 
-		foreach ($all as $id => $def) {
+		foreach ($all as $id => $def)
+		{
 			$this->assertInstanceOf(BotDefinition::class, $def);
 		}
 	}
@@ -493,7 +541,8 @@ final class DefaultRegistryTest extends TestCase
 		];
 
 		$total_from_accessors = 0;
-		foreach ($accessors as $method) {
+		foreach ($accessors as $method)
+		{
 			$total_from_accessors += count($registry->$method());
 		}
 
@@ -507,17 +556,21 @@ final class DefaultRegistryTest extends TestCase
 	// ============================================================
 	// 12. Spot-check: well-known bots
 	// ============================================================
-	#[DataProvider('expectedBotProvider')]
+	#[DataProvider('expected_bot_provider')]
 	public function test_expected_bot_is_present(string $bot_id, string $expected_category): void
 	{
 		$registry = $this->get_default();
 		$this->assertTrue($registry->has($bot_id), "DefaultRegistry should ship '{$bot_id}'");
 
 		$def = $registry->get($bot_id);
+		$this->assertNotNull($def);
 		$this->assertSame($expected_category, $def->category->value, "Bot '{$bot_id}' has wrong category '{$def->category->value}' (expected '{$expected_category}')");
 	}
 
-	public static function expectedBotProvider(): array
+	/**
+	 * @return array<string, list<string>>
+	 */
+	public static function expected_bot_provider(): array
 	{
 		return [
 			'googlebot' => [

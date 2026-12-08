@@ -172,6 +172,24 @@ final class BlacklistDetector
 	];
 
 	// ── Tier 3b: Sensitive file extensions ──────────────────────────────────
+	// ── Tier 3b exemption: CMS download handler detection ─────────────────────
+	//
+	// Many CMSes route file downloads through a handler endpoint whose
+	// path-component suffix is configurable (e.g., WackoWiki: '_file',
+	// WordPress: 'download', Drupal: 'system/files'). The handler can
+	// be invoked at any path depth with a query parameter naming the
+	// file:
+	//
+	//   /<any-path>/_file?get=archive.zip
+	//   /<namespace-path>/_file?get=archive.tar.gz
+	//
+	// Attackers don't probe these patterns — they hit random one-off
+	// paths like /backup.gz, /db.sql. The handler suffix + query param
+	// is structural proof of intent.
+	//
+	// Configure via 'safe_download_handler_suffixes' (array) and
+	// 'safe_download_handler_query_param' (string, default 'get').
+	// Disable by setting the array to [].
 	private const SENSITIVE_FILE_EXTENSIONS = [
 		'sql', 'bak', 'old', 'swp', 'log', 'tmp', 'orig', 'save',
 		'dump', 'backup', 'copy', 'tar', 'gz', 'zip', 'rar',
@@ -245,17 +263,13 @@ final class BlacklistDetector
 		'/(union|select|insert|update|delete|drop|create|alter)\s+/i',
 	];
 
-	// ── Failure-mode flags ───────────────────────────────────────────────────
-	// Guarded by ErrorReporter's once-tag mechanism — at most one entry per
-	// process for each unique failure mode.
-	private static bool $failure_logged = false;
-
 	/**
 	 * @param Configuration $config
 	 */
 	public function __construct(
 		Configuration $config,
-	) {
+	)
+	{
 		$this->config = $config;
 	}
 
@@ -269,7 +283,8 @@ final class BlacklistDetector
 
 		// === Empty/invalid UA — ALWAYS ENFORCE ===
 		// No UA = never a legitimate browser, mobile app, or HTTP client.
-		if (empty($ua) || $ua === '-' || strlen(trim($ua)) < 5) {
+		if (empty($ua) || $ua === '-' || strlen(trim($ua)) < 5)
+		{
 			return Result::block(
 				ResultCode::BLOCKED_MALICIOUS_UA,
 				'Empty or invalid User-Agent',
@@ -279,10 +294,13 @@ final class BlacklistDetector
 
 		$is_http_tool = $package->is_http_tool();
 
-		if (!$is_http_tool) {
-			foreach (self::MALICIOUS_PREFIXES as $prefix) {
+		if (!$is_http_tool)
+		{
+			foreach (self::MALICIOUS_PREFIXES as $prefix)
+			{
 				if (str_starts_with($ua_lower, $prefix)
-					|| preg_match('/\b' . preg_quote($prefix, '/') . '\b/i', $ua)) {
+					|| preg_match('/\b' . preg_quote($prefix, '/') . '\b/i', $ua))
+					{
 					return Result::block(
 						ResultCode::BLOCKED_MALICIOUS_UA,
 						"Malicious UA prefix: $prefix",
@@ -291,8 +309,10 @@ final class BlacklistDetector
 				}
 			}
 
-			foreach (self::MALICIOUS_SUBSTRINGS as $substr) {
-				if (stripos($ua, $substr) !== false) {
+			foreach (self::MALICIOUS_SUBSTRINGS as $substr)
+			{
+				if (stripos($ua, $substr) !== false)
+				{
 					return Result::block(
 						ResultCode::BLOCKED_MALICIOUS_UA,
 						"Malicious UA substring: $substr",
@@ -302,8 +322,10 @@ final class BlacklistDetector
 			}
 		}
 
-		foreach (self::UA_REGEX as $pattern) {
-			if (@preg_match($pattern, $ua)) {
+		foreach (self::UA_REGEX as $pattern)
+		{
+			if (@preg_match($pattern, $ua))
+			{
 				return Result::block(
 					ResultCode::BLOCKED_MALICIOUS_UA,
 					'Malicious UA pattern',
@@ -317,7 +339,8 @@ final class BlacklistDetector
 		// Marked with metadata['tier'] = 'raw_uri' so BadBehaviour knows
 		// to enforce this even in monitor-only mode (no legitimate browser
 		// produces unencoded <script> or javascript: in the URI).
-		if (@preg_match(self::RAW_URI_ATTACK_REGEX, $uri)) {
+		if (@preg_match(self::RAW_URI_ATTACK_REGEX, $uri))
+		{
 			$matched_pattern = $this->extract_matched_pattern(self::RAW_URI_ATTACK_REGEX, $uri);
 			return Result::block(
 				ResultCode::BLOCKED_ATTACK_PATTERN,
@@ -362,8 +385,10 @@ final class BlacklistDetector
 		$normalized_uri = str_replace('+', ' ', $normalized_uri);
 
 		// Tier 1: always block (technical anomalies)
-		foreach (self::ALWAYS_BLOCK_PATTERNS as $pattern) {
-			if (@preg_match($pattern, $normalized_uri)) {
+		foreach (self::ALWAYS_BLOCK_PATTERNS as $pattern)
+		{
+			if (@preg_match($pattern, $normalized_uri))
+			{
 				$matched_pattern = $this->extract_matched_pattern($pattern, $normalized_uri);
 				return Result::block(
 					ResultCode::BLOCKED_ATTACK_PATTERN,
@@ -381,9 +406,12 @@ final class BlacklistDetector
 		$context_score = $this->compute_context_score($package, $ua, $headers, $is_http_tool);
 
 		// Tier 2: contextual (score >= 2)
-		if ($context_score >= 2) {
-			foreach (self::CONTEXTUAL_PATTERNS as $pattern) {
-				if (@preg_match($pattern, $normalized_uri)) {
+		if ($context_score >= 2)
+		{
+			foreach (self::CONTEXTUAL_PATTERNS as $pattern)
+			{
+				if (@preg_match($pattern, $normalized_uri))
+				{
 					$matched_pattern = $this->extract_matched_pattern($pattern, $normalized_uri);
 					return Result::block(
 						ResultCode::BLOCKED_ATTACK_PATTERN,
@@ -400,9 +428,11 @@ final class BlacklistDetector
 		}
 
 		// Tier 3: path-only probes
-		$path = parse_url($normalized_uri, PHP_URL_PATH) ?? '';
-		foreach (self::PATH_ONLY_PATTERNS as $pattern) {
-			if (@preg_match($pattern, $path)) {
+		$path = (string) parse_url($normalized_uri, PHP_URL_PATH) ?? '';
+		foreach (self::PATH_ONLY_PATTERNS as $pattern)
+		{
+			if (@preg_match($pattern, $path))
+			{
 				$matched_pattern = $this->extract_matched_pattern($pattern, $path);
 				return Result::block(
 					ResultCode::BLOCKED_ATTACK_PATTERN,
@@ -418,8 +448,26 @@ final class BlacklistDetector
 
 		// Tier 3b: sensitive file extensions
 		$path_ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-		if ($path_ext !== '' && in_array($path_ext, self::SENSITIVE_FILE_EXTENSIONS, true)) {
-			if (!$this->is_asset_path($path)) {
+		if ($path_ext !== '' && in_array($path_ext, self::SENSITIVE_FILE_EXTENSIONS, true))
+		{
+			// Exempt when:
+			//   (a) path is under a known asset prefix, OR
+			//   (b) path is under a known static download prefix (operator-configured),
+			//   (c) path ends with the WackoWiki /_file download handler suffix AND
+			//	   the request has a ?get= query parameter naming the file.
+			//
+			// Real probe traffic hits random paths, not structured endpoints:
+			//   - /backup.gz, /dump.sql, /db.tar.gz		→ blocked
+			//   - /admin/db.sql.gz						  → blocked
+			//   - /file/global/wacko.r4.2.zip			   → allowed (matches /file/)
+			//   - /Download/_file?get=wackowiki.zip		 → allowed (matches _file)
+			//   - /Doc/Русский/.../_file?get=wacko.zip	  → allowed (matches _file)
+			$is_exempt = $this->is_asset_path($path)
+			|| $this->is_safe_download_path($path)
+			|| $this->is_download_handler_request($path, $package);
+
+			if (!$is_exempt)
+			{
 				return Result::block(
 					ResultCode::BLOCKED_ATTACK_PATTERN,
 					'Sensitive file extension access',
@@ -433,14 +481,18 @@ final class BlacklistDetector
 		}
 
 		// Tier 4: credential leak (with whitelist)
-		foreach (self::CREDENTIAL_PARAM_PATTERNS as $pattern) {
-			if (@preg_match($pattern, $normalized_uri, $m)) {
+		foreach (self::CREDENTIAL_PARAM_PATTERNS as $pattern)
+		{
+			if (@preg_match($pattern, $normalized_uri, $m))
+			{
 				$param_name = $this->extract_param_name($pattern);
-				if ($this->is_whitelisted_param($param_name, $headers)) {
+				if ($this->is_whitelisted_param($param_name, $headers))
+				{
 					continue;
 				}
-				$value = $m[2] ?? '';
-				if ($this->has_high_entropy($value)) {
+				$value = $m[2];
+				if ($this->has_high_entropy($value))
+				{
 					$matched_pattern = $this->extract_matched_pattern($pattern, $normalized_uri);
 					return Result::block(
 						ResultCode::BLOCKED_ATTACK_PATTERN,
@@ -457,18 +509,22 @@ final class BlacklistDetector
 		}
 
 		// Body scan
-		if (in_array($method, ['POST', 'PUT', 'PATCH'], true) && !empty($package->request_entity)) {
+		if (in_array($method, ['POST', 'PUT', 'PATCH'], true) && !empty($package->request_entity))
+		{
 			$content_type = $headers['Content-Type'] ?? '';
 			$content_type_lower = strtolower($content_type);
 
 			$is_multipart = str_starts_with($content_type_lower, 'multipart/form-data');
 			$is_form = str_contains($content_type_lower, 'application/x-www-form-urlencoded');
 
-			if ($is_form) {
+			if ($is_form)
+			{
 				$entity = $package->request_entity;
 
-				if (isset($entity['title'], $entity['url'], $entity['blog_name'])) {
-					if ($this->is_suspicious_trackback($headers, $entity)) {
+				if (isset($entity['title'], $entity['url'], $entity['blog_name']))
+				{
+					if ($this->is_suspicious_trackback($headers, $entity))
+					{
 						return Result::block(
 							ResultCode::BLOCKED_ATTACK_PATTERN,
 							'Suspicious trackback',
@@ -477,8 +533,10 @@ final class BlacklistDetector
 					}
 				}
 
-				if (!$this->config->offsite_forms && isset($headers['Referer'])) {
-					if ($this->is_offsite_form($headers, $package)) {
+				if (!$this->config->offsite_forms && isset($headers['Referer']))
+				{
+					if ($this->is_offsite_form($headers, $package))
+					{
 						return Result::block(
 							ResultCode::BLOCKED_ATTACK_PATTERN,
 							'Offsite form submission',
@@ -487,16 +545,31 @@ final class BlacklistDetector
 					}
 				}
 
-				foreach ($entity as $key => $value) {
-					if ($this->is_safe_content_field((string) $key)) {
+				foreach ($entity as $key => $value)
+				{
+					if ($this->is_safe_content_field((string) $key))
+					{
 						continue;
 					}
 
 					$key_str = (string) $key;
-					$value_str = is_string($value) ? $value : (is_array($value) ? json_encode($value) : '');
+					if (is_string($value))
+					{
+						$value_str = $value;
+					}
+					elseif (is_array($value))
+					{
+						$encoded = json_encode($value);
+						$value_str = $encoded === false ? '' : $encoded;
+					}
+					else
+					{
+						$value_str = '';
+					}
 
 					if (stripos($key_str, 'document.write') !== false
-						|| stripos($value_str, 'document.write') !== false) {
+						|| stripos($value_str, 'document.write') !== false)
+						{
 						return Result::block(
 							ResultCode::BLOCKED_ATTACK_PATTERN,
 							'Malicious document.write',
@@ -506,8 +579,10 @@ final class BlacklistDetector
 
 					$normalized_value = urldecode($value_str);
 
-					foreach (self::ALWAYS_BLOCK_PATTERNS as $pattern) {
-						if (@preg_match($pattern, $normalized_value)) {
+					foreach (self::ALWAYS_BLOCK_PATTERNS as $pattern)
+					{
+						if (@preg_match($pattern, $normalized_value))
+						{
 							return Result::block(
 								ResultCode::BLOCKED_ATTACK_PATTERN,
 								'Attack pattern in body',
@@ -516,9 +591,12 @@ final class BlacklistDetector
 						}
 					}
 
-					if ($context_score >= 1) {
-						foreach (self::CONTEXTUAL_PATTERNS as $pattern) {
-							if (@preg_match($pattern, $normalized_value)) {
+					if ($context_score >= 1)
+					{
+						foreach (self::CONTEXTUAL_PATTERNS as $pattern)
+						{
+							if (@preg_match($pattern, $normalized_value))
+							{
 								$matched_pattern = $this->extract_matched_pattern($pattern, $normalized_value);
 								return Result::block(
 									ResultCode::BLOCKED_ATTACK_PATTERN,
@@ -543,7 +621,8 @@ final class BlacklistDetector
 
 	private function extract_matched_pattern(string $pattern, string $subject): ?string
 	{
-		if (@preg_match($pattern, $subject, $m)) {
+		if (@preg_match($pattern, $subject, $m))
+		{
 			return substr($m[0] ?? '', 0, 100);
 		}
 		return null;
@@ -551,17 +630,23 @@ final class BlacklistDetector
 
 	private function extract_param_name(string $pattern): string
 	{
-		if (preg_match('/\(\?:(.*?)\)/', $pattern, $m)) {
+		if (preg_match('/\(\?:(.*?)\)/', $pattern, $m))
+		{
 			return $m[1];
 		}
 		return 'unknown';
 	}
 
+	/**
+	 * @param array<string, mixed> $headers
+	 */
 	private function is_whitelisted_param(string $param_name, array $headers): bool
 	{
 		$lower = strtolower($param_name);
-		foreach (self::CREDENTIAL_WHITELIST_PARAMS as $safe) {
-			if ($lower === $safe || str_contains($lower, $safe)) {
+		foreach (self::CREDENTIAL_WHITELIST_PARAMS as $safe)
+		{
+			if ($lower === $safe || str_contains($lower, $safe))
+			{
 				return true;
 			}
 		}
@@ -570,14 +655,27 @@ final class BlacklistDetector
 
 	private function has_high_entropy(string $value): bool
 	{
-		if (strlen($value) < 20) {
+		if (strlen($value) < 20)
+		{
 			return false;
 		}
 		$classes = 0;
-		if (preg_match('/[a-z]/', $value))  $classes++;
-		if (preg_match('/[A-Z]/', $value))  $classes++;
-		if (preg_match('/[0-9]/', $value))  $classes++;
-		if (preg_match('/[^a-zA-Z0-9]/', $value)) $classes++;
+		if (preg_match('/[a-z]/', $value))
+		{
+			$classes++;
+		}
+		if (preg_match('/[A-Z]/', $value))
+		{
+			$classes++;
+		}
+		if (preg_match('/[0-9]/', $value))
+		{
+			$classes++;
+		}
+		if (preg_match('/[^a-zA-Z0-9]/', $value))
+		{
+			$classes++;
+		}
 		return $classes >= 3;
 	}
 
@@ -588,90 +686,319 @@ final class BlacklistDetector
 			'/css/', '/js/', '/fonts/', '/dist/',
 			'/build/', '/vendor/', '/node_modules/',
 		];
-		foreach ($safe_prefixes as $prefix) {
-			if (str_contains($path, $prefix)) {
+		foreach ($safe_prefixes as $prefix)
+		{
+			if (str_contains($path, $prefix))
+			{
 				return true;
 			}
 		}
 		return false;
 	}
 
+	/**
+	 * Check whether the path is under a known safe download prefix.
+	 *
+	 * Used by Tier 3b (sensitive file extension detection) to allow
+	 * legitimate archive downloads served by the host application from
+	 * structured static download paths (e.g., WackoWiki's /file/ root).
+	 *
+	 * === WHEN THIS HELPS ===
+	 *
+	 *   /file/global/archive.tar.gz   (WackoWiki static archive)
+	 *   /files/archive.tar.gz
+	 *
+	 * === WHEN THIS DOES NOT HELP ===
+	 *
+	 * Random paths where an attacker might probe for leaked files:
+	 *
+	 *   /backup.gz, /db.sql, /admin/dump.sql.gz
+	 *
+	 * These don't match any prefix and stay blocked.
+	 *
+	 * === PATH-RELATIVE BEHAVIOR ===
+	 *
+	 * Prefixes are RELATIVE to the application root. WackoWiki can be
+	 * mounted at /, /doc/, /wiki/, or any subfolder — the prefix '/file/'
+	 * works in all cases because the CMS strips the mount prefix before
+	 * serving. BB sees /file/... regardless.
+	 *
+	 * For non-WackoWiki installations, override via bb_config.php:
+	 *
+	 *   'performance' => [
+	 *	   'safe_download_path_prefixes' => ['/your-static-download-dir/'],
+	 *   ],
+	 *
+	 * Empty array disables the exemption entirely.
+	 *
+	 * === PATH NORMALIZATION ===
+	 *
+	 * Both path and prefix are lowercased before comparison. Critical
+	 * for case-sensitive deployments serving mixed-case filenames.
+	 *
+	 * @param string $path URL path component
+	 * @return bool True if path begins with a known download-prefix
+	 */
+	private function is_safe_download_path(string $path): bool
+	{
+		$safe_paths = $this->config->safe_download_path_prefixes;
+
+		if (empty($safe_paths))
+		{
+			return false;
+		}
+
+		$path_lower = strtolower($path);
+
+		foreach ($safe_paths as $prefix)
+		{
+			if (!is_string($prefix) || $prefix === '')
+			{
+				continue;
+			}
+			if (str_starts_with($path_lower, strtolower($prefix)))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Check whether the request matches a known CMS download handler pattern.
+	 *
+	 * Many CMSes serve user uploads / archives through a handler endpoint
+	 * whose path component is configurable (e.g., WackoWiki uses '_file',
+	 * other systems use 'download', 'dl', 'getfile', etc.). The handler
+	 * is invoked at any path depth with a query parameter naming the file:
+	 *
+	 *   /<any-path>/_file?get=archive.tar.gz
+	 *   /<any-namespace-path>/_file?get=archive.tar.gz
+	 *
+	 * This is structurally distinct from random probes: probes hit flat
+	 * paths like /backup.gz without a handler suffix or ?get= parameter.
+	 *
+	 * === CONFIGURATION ===
+	 *
+	 * Controlled by 'safe_download_handler_suffixes' (array of literal
+	 * path-component suffixes). Default: ['_file']. Operators should set
+	 * this to whatever their CMS uses, or [] to disable.
+	 *
+	 * Examples:
+	 *
+	 *   // WackoWiki (default — no override needed)
+	 *   'safe_download_handler_suffixes' => ['_file'],
+	 *
+	 *   // WordPress with download handler
+	 *   'safe_download_handler_suffixes' => ['download'],
+	 *
+	 *   // Multiple conventions (heterogeneous deployment)
+	 *   'safe_download_handler_suffixes' => ['_file', 'download', 'getfile'],
+	 *
+	 *   // Disabled (most restrictive)
+	 *   'safe_download_handler_suffixes' => [],
+	 *
+	 * === BEHAVIOR ===
+	 *
+	 * Returns true ONLY when ALL conditions hold:
+	 *   1. Path ends with /<suffix> (with leading slash, to avoid matching
+	 *	  substrings inside other words like "my_file_backup").
+	 *   2. Request has a "get=" query parameter (or whichever query param
+	 *	  names the file — see below).
+	 *   3. The query parameter's value has a sensitive extension that
+	 *	  Tier 3b WOULD have blocked — preventing the exemption from
+	 *	  preempting other detector decisions.
+	 *
+	 * The query parameter name is conventionally 'get' but operators with
+	 * different conventions can rename it via 'safe_download_handler_query_param'
+	 * (default: 'get').
+	 *
+	 * === WHY THIS IS SAFE ===
+	 *
+	 * The combination of path-suffix + query-param + sensitive-extension
+	 * is a strong signal of intentional download. Attackers probing random
+	 * paths don't construct /backup.tar.gz?get=backup.tar.gz — they hit
+	 * bare URLs. The exemption can only fire when the URL shape proves
+	 * the request is routed through a CMS handler.
+	 *
+	 * @param string $path URL path component (query stripped)
+	 * @param RequestPackage $package Full request for query inspection
+	 * @return bool True if request matches a configured handler pattern
+	 */
+	private function is_download_handler_request(string $path, RequestPackage $package): bool
+	{
+		$suffixes = $this->config->safe_download_handler_suffixes;
+
+		if (empty($suffixes))
+		{
+			return false;
+		}
+
+		$path_lower = strtolower($path);
+
+		// === Check 1: Path ends with /<suffix> ===
+		$suffix_match = false;
+		foreach ($suffixes as $suffix)
+		{
+			if (!is_string($suffix) || $suffix === '')
+			{
+				continue;
+			}
+			// Leading slash prevents substring matches inside longer words.
+			// Trailing-slash optionality: some CMSes use /_file exactly,
+			// others might use /_file/ (with trailing slash). Accept both.
+			$suffix_lower = strtolower($suffix);
+			if (str_ends_with($path_lower, '/' . $suffix_lower)
+				|| str_ends_with($path_lower, '/' . $suffix_lower . '/'))
+				{
+				$suffix_match = true;
+				break;
+			}
+		}
+
+		if (!$suffix_match)
+		{
+			return false;
+		}
+
+		// === Check 2: Query string has the file-naming parameter ===
+		//
+		// Conventionally 'get' (WackoWiki, some Drupal plugins). Operators
+		// with different conventions configure via 'safe_download_handler_query_param'.
+		$query_param = $this->config->safe_download_handler_query_param;
+
+		$raw_uri = $package->request_uri;
+		if ($raw_uri === '' || !str_contains($raw_uri, $query_param . '='))
+		{
+			return false;
+		}
+
+		$query = (string)(parse_url($raw_uri, PHP_URL_QUERY) ?? '');
+		parse_str($query, $params);
+		$param_value = $params[$query_param] ?? '';
+
+		if ($param_value === '' || !is_string($param_value))
+		{
+			return false;
+		}
+
+		// === Check 3: The query value has a sensitive extension ===
+		//
+		// This is the same check Tier 3b would apply to a path extension.
+		// Narrowing the exemption to exactly the Tier 3b-triggering case
+		// keeps the surface minimal — handlers serving plain HTML pages
+		// (e.g., /_file?get=index.html) don't need the exemption and
+		// shouldn't get one.
+		$param_ext = strtolower(pathinfo($param_value, PATHINFO_EXTENSION));
+		if ($param_ext === '' || !in_array($param_ext, self::SENSITIVE_FILE_EXTENSIONS, true))
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * @param array<string, mixed> $headers
+	 */
 	private function compute_context_score(
 		RequestPackage $package,
 		string $ua,
 		array $headers,
 		bool $is_http_tool
-	): int {
+	): int
+	{
 		$score = 0;
 
-		if ($this->is_trusted_browser($package, $headers)) {
+		if ($this->is_trusted_browser($package, $headers))
+		{
 			$score -= 3;
 		}
-		if ($this->has_valid_same_origin_referer($headers)) {
+		if ($this->has_valid_same_origin_referer($headers))
+		{
 			$score -= 2;
 		}
-		if (!empty($headers['Sec-Ch-Ua'])) {
+		if (!empty($headers['Sec-Ch-Ua']))
+		{
 			$score -= 2;
 		}
 
-		if ($is_http_tool) {
+		if ($is_http_tool)
+		{
 			$score += 3;
 		}
-		if (preg_match('/^Mozilla\/5\.0(\s*\()?/i', $ua) && $package->ua_browser === 'Unknown') {
+		if (preg_match('/^Mozilla\/5\.0(\s*\()?/i', $ua) && $package->ua_browser === 'Unknown')
+		{
 			$score += 3;
 		}
-		if (strlen($ua) < 10 || preg_match('/^[a-z0-9_\-\.]{5,20}$/i', $ua)) {
+		if (strlen($ua) < 10 || preg_match('/^[a-z0-9_\-\.]{5,20}$/i', $ua))
+		{
 			$score += 2;
 		}
 		if ($package->request_method === 'GET'
 			&& empty($headers['Accept'])
-			&& empty($headers['Accept-Language'])) {
+			&& empty($headers['Accept-Language']))
+			{
 			$score += 2;
 		}
 		if (in_array($package->request_method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)
-			&& empty($headers['Referer'])) {
+			&& empty($headers['Referer']))
+			{
 			$score += 1;
 		}
 		if ($package->ua_major !== null && $package->ua_major > 0
 			&& $package->ua_major < 90
-			&& !in_array($package->ua_browser, ['Internet Explorer', 'Unknown'], true)) {
+			&& !in_array($package->ua_browser, ['Internet Explorer', 'Unknown'], true))
+			{
 			$score += 1;
 		}
 
 		return $score;
 	}
 
+	/**
+	 * @param array<string, mixed> $headers
+	 */
 	private function is_trusted_browser(RequestPackage $package, array $headers): bool
 	{
 		$browser = $package->ua_browser;
-		if (!in_array($browser, ['Chrome', 'Firefox', 'Safari', 'Edge', 'Brave', 'Vivaldi', 'Opera'], true)) {
+		if (!in_array($browser, ['Chrome', 'Firefox', 'Safari', 'Edge', 'Brave', 'Vivaldi', 'Opera'], true))
+		{
 			return false;
 		}
-		if (!$package->claims_modern_browser()) {
+		if (!$package->claims_modern_browser())
+		{
 			return false;
 		}
 		if (empty($headers['Accept'])
 			|| empty($headers['Accept-Encoding'])
-			|| empty($headers['Accept-Language'])) {
+			|| empty($headers['Accept-Language']))
+			{
 			return false;
 		}
 		return true;
 	}
 
+	/**
+	 * @param array<string, mixed> $headers
+	 */
 	private function has_valid_same_origin_referer(array $headers): bool
 	{
-		$referer = $headers['Referer'] ?? '';
-		$host = $headers['Host'] ?? '';
-		if (empty($referer) || empty($host)) {
+		$referer = (string)($headers['Referer'] ?? '');
+		$host = (string)($headers['Host'] ?? '');
+		if ($referer === '' || $host === '')
+		{
 			return false;
 		}
 		$ref = parse_url($referer);
-		if (!$ref || empty($ref['host'])) {
+		if (!$ref || empty($ref['host']))
+		{
 			return false;
 		}
-		$ref_host = preg_replace('|^www\.|', '', $ref['host']);
-		$my_host = preg_replace('|^www\.|', '', $host);
-		$my_host = preg_replace('|:\d+$|', '', $my_host);
+		$ref_host = (string)preg_replace('|^www\.|', '', $ref['host']);
+		$my_host = (string)preg_replace('|^www\.|', '', $host);
+		$my_host = (string)preg_replace('|:\d+$|', '', $my_host);
 		return strcasecmp($ref_host, $my_host) === 0;
 	}
 
@@ -679,8 +1006,9 @@ final class BlacklistDetector
 	{
 		$field_lower = strtolower($field_name);
 
-		$skip_fields = $this->config->body_scan_skip_fields ?? [];
-		if (in_array($field_lower, $skip_fields, true)) {
+		$skip_fields = $this->config->body_scan_skip_fields;
+		if (in_array($field_lower, $skip_fields, true))
+		{
 			return true;
 		}
 
@@ -691,8 +1019,10 @@ final class BlacklistDetector
 			'_template', '_script', '_query', '_sql', '_code', '_source',
 			'_snippet', '_payload', '_data', '_input', '_output',
 		];
-		foreach ($safe_suffixes as $suffix) {
-			if (str_ends_with($field_lower, $suffix)) {
+		foreach ($safe_suffixes as $suffix)
+		{
+			if (str_ends_with($field_lower, $suffix))
+			{
 				return true;
 			}
 		}
@@ -705,8 +1035,10 @@ final class BlacklistDetector
 			'readme', 'changelog', 'documentation', 'docs', 'example',
 			'template', 'script', 'query', 'sql', 'payload', 'markup',
 		];
-		foreach ($safe_infixes as $infix) {
-			if (str_contains($field_lower, $infix)) {
+		foreach ($safe_infixes as $infix)
+		{
+			if (str_contains($field_lower, $infix))
+			{
 				return true;
 			}
 		}
@@ -720,8 +1052,10 @@ final class BlacklistDetector
 			'file', 'filename', 'upload', 'import', 'export', 'delete', 'remove',
 			'create', 'update', 'edit', 'modify', 'change', 'set', 'config',
 		];
-		foreach ($parameter_indicators as $indicator) {
-			if (str_contains($field_lower, $indicator)) {
+		foreach ($parameter_indicators as $indicator)
+		{
+			if (str_contains($field_lower, $indicator))
+			{
 				return false;
 			}
 		}
@@ -729,38 +1063,55 @@ final class BlacklistDetector
 		return false;
 	}
 
+	/**
+	 * @param array<string, mixed> $headers
+	 * @param array<string, mixed> $entity
+	 */
 	private function is_suspicious_trackback(array $headers, array $entity): bool
 	{
 		$ua = $headers['User-Agent'] ?? '';
 
-		if ($this->looks_like_browser($this->parse_browser($ua))) {
+		if ($this->looks_like_browser($this->parse_browser($ua)))
+		{
 			return true;
 		}
 		if (isset($headers['Via'], $headers['Max-Forwards'])
-			|| isset($headers['X-Forwarded-For'], $headers['Client-Ip'])) {
+			|| isset($headers['X-Forwarded-For'], $headers['Client-Ip']))
+			{
 			return true;
 		}
-		if (stripos($ua, 'WordPress/') !== false) {
+		if (stripos($ua, 'WordPress/') !== false)
+		{
 			$ct = $headers['Content-Type'] ?? '';
-			if (!str_contains($ct, 'charset=')) {
+			if (!str_contains($ct, 'charset='))
+			{
 				return true;
 			}
 		}
 		return false;
 	}
 
+	/**
+	 * @param array<string, mixed> $headers
+	 */
 	private function is_offsite_form(array $headers, RequestPackage $package): bool
 	{
-		$referer = $headers['Referer'] ?? '';
-		$host = $headers['Host'] ?? '';
-		if (empty($referer) || empty($host)) return false;
+		$referer = (string)($headers['Referer'] ?? '');
+		$host = (string)($headers['Host'] ?? '');
+		if ($referer === '' || $host === '')
+		{
+			return false;
+		}
 
 		$url = parse_url($referer);
-		if (!$url || empty($url['host'])) return false;
+		if (!$url || empty($url['host']))
+		{
+			return false;
+		}
 
-		$ref_host = preg_replace('|^www\.|', '', $url['host']);
-		$my_host = preg_replace('|^www\.|', '', $host);
-		$my_host = preg_replace('|:\d+$|', '', $my_host);
+		$ref_host = (string)preg_replace('|^www\.|', '', $url['host']);
+		$my_host = (string)preg_replace('|^www\.|', '', $host);
+		$my_host = (string)preg_replace('|:\d+$|', '', $my_host);
 
 		return strcasecmp($ref_host, $my_host) !== 0;
 	}
@@ -772,14 +1123,38 @@ final class BlacklistDetector
 
 	private function parse_browser(string $ua): string
 	{
-		if (stripos($ua, 'Edg/') !== false) return 'Edge';
-		if (stripos($ua, 'OPR/') !== false || stripos($ua, 'Opera/') !== false) return 'Opera';
-		if (stripos($ua, 'Brave/') !== false) return 'Brave';
-		if (stripos($ua, 'Vivaldi/') !== false) return 'Vivaldi';
-		if (stripos($ua, 'Chrome/') !== false || stripos($ua, 'CriOS/') !== false) return 'Chrome';
-		if (stripos($ua, 'Firefox/') !== false || stripos($ua, 'FxiOS/') !== false) return 'Firefox';
-		if (stripos($ua, 'Safari/') !== false && stripos($ua, 'Chrome') === false) return 'Safari';
-		if (stripos($ua, 'MSIE') !== false || stripos($ua, 'Trident/') !== false) return 'Internet Explorer';
+		if (stripos($ua, 'Edg/') !== false)
+		{
+			return 'Edge';
+		}
+		if (stripos($ua, 'OPR/') !== false || stripos($ua, 'Opera/') !== false)
+		{
+			return 'Opera';
+		}
+		if (stripos($ua, 'Brave/') !== false)
+		{
+			return 'Brave';
+		}
+		if (stripos($ua, 'Vivaldi/') !== false)
+		{
+			return 'Vivaldi';
+		}
+		if (stripos($ua, 'Chrome/') !== false || stripos($ua, 'CriOS/') !== false)
+		{
+			return 'Chrome';
+		}
+		if (stripos($ua, 'Firefox/') !== false || stripos($ua, 'FxiOS/') !== false)
+		{
+			return 'Firefox';
+		}
+		if (stripos($ua, 'Safari/') !== false && stripos($ua, 'Chrome') === false)
+		{
+			return 'Safari';
+		}
+		if (stripos($ua, 'MSIE') !== false || stripos($ua, 'Trident/') !== false)
+		{
+			return 'Internet Explorer';
+		}
 		return 'Unknown';
 	}
 }

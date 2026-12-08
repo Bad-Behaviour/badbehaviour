@@ -1,5 +1,8 @@
 <?php
 // tests/Unit/Detection/AgenticBehaviorDetectorTest.php
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Detection;
 
 use BadBehaviour\Detection\AgenticBehaviorDetector;
@@ -8,6 +11,7 @@ use BadBehaviour\Core\Interfaces\AdapterInterface;
 use BadBehaviour\Util\RequestPackage;
 use BadBehaviour\Core\ResultCode;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\MockObject\Stub;
 
 class AgenticBehaviorDetectorTest extends TestCase
 {
@@ -16,11 +20,11 @@ class AgenticBehaviorDetectorTest extends TestCase
 
 	private Configuration $config;
 
-	private AdapterInterface $adapter;
+	private AdapterInterface&Stub $adapter;
 
 	protected function setUp(): void
 	{
-		$this->adapter = $this->createMock(AdapterInterface::class);
+		$this->adapter = $this->createStub(AdapterInterface::class);
 		$this->config = Configuration::from_array([
 			'enable_agentic_detection' => true
 		], new \BadBehaviour\Adapter\GenericAdapter());
@@ -35,14 +39,14 @@ class AgenticBehaviorDetectorTest extends TestCase
 		], new \BadBehaviour\Adapter\GenericAdapter());
 
 		$detector = new AgenticBehaviorDetector($config, $this->adapter);
-		$package = $this->createPackage();
+		$package = $this->create_package();
 
 		$this->assertNull($detector->detect($package));
 	}
 
 	public function test_no_session_id_returns_null(): void
 	{
-		$package = $this->createPackage(session_id: null);
+		$package = $this->create_package(session_id: null);
 
 		$this->assertNull($this->detector->detect($package));
 	}
@@ -53,9 +57,10 @@ class AgenticBehaviorDetectorTest extends TestCase
 			'request_log' => []
 		]);
 
-		$package = $this->createPackage();
+		$package = $this->create_package();
 
-		for ($i = 0; $i < 4; $i ++) {
+		for ($i = 0; $i < 4; $i ++)
+		{
 			$result = $this->detector->detect($package);
 			$this->assertNull($result);
 		}
@@ -105,13 +110,12 @@ class AgenticBehaviorDetectorTest extends TestCase
 		];
 
 		$this->adapter->method('get_behavior_profile')
-			->with('test-session')
 			->willReturn([
 			'request_log' => $requests
 		]);
 		$this->adapter->method('save_behavior_profile')->willReturn(true);
 
-		$package = $this->createPackage();
+		$package = $this->create_package();
 		$result = $this->detector->detect($package);
 
 		$this->assertNotNull($result);
@@ -134,7 +138,8 @@ class AgenticBehaviorDetectorTest extends TestCase
 		];
 		$time = time();
 
-		foreach ($paths as $i => $path) {
+		foreach ($paths as $i => $path)
+		{
 			$requests[] = [
 				'time' => $time - (10 - $i),
 				'uri' => $path . 'page',
@@ -144,13 +149,12 @@ class AgenticBehaviorDetectorTest extends TestCase
 		}
 
 		$this->adapter->method('get_behavior_profile')
-			->with('test-session')
 			->willReturn([
 			'request_log' => $requests
 		]);
 		$this->adapter->method('save_behavior_profile')->willReturn(true);
 
-		$package = $this->createPackage();
+		$package = $this->create_package();
 		$result = $this->detector->detect($package);
 
 		$this->assertNotNull($result);
@@ -165,7 +169,8 @@ class AgenticBehaviorDetectorTest extends TestCase
 
 		// 20 API calls + 1 CSS = 21 total
 		// css_ratio = 1/21 ≈ 0.048 < 0.05 ✓
-		for ($i = 0; $i < 20; $i ++) {
+		for ($i = 0; $i < 20; $i ++)
+		{
 			$requests[] = [
 				'time' => $time - $i,
 				'uri' => '/api/v1/data' . $i . '.json',
@@ -183,13 +188,12 @@ class AgenticBehaviorDetectorTest extends TestCase
 		];
 
 		$this->adapter->method('get_behavior_profile')
-			->with('test-session')
 			->willReturn([
 			'request_log' => $requests
 		]);
 		$this->adapter->method('save_behavior_profile')->willReturn(true);
 
-		$package = $this->createPackage();
+		$package = $this->create_package();
 		$result = $this->detector->detect($package);
 
 		$this->assertNotNull($result);
@@ -252,19 +256,18 @@ class AgenticBehaviorDetectorTest extends TestCase
 		];
 
 		$this->adapter->method('get_behavior_profile')
-			->with('test-session')
 			->willReturn([
 			'request_log' => $requests
 		]);
 		$this->adapter->method('save_behavior_profile')->willReturn(true);
 
-		$package = $this->createPackage();
+		$package = $this->create_package();
 		$result = $this->detector->detect($package);
 
 		$this->assertNull($result);
 	}
 
-	private function createPackage(?string $session_id = 'test-session'): RequestPackage
+	private function create_package(?string $session_id = 'test-session'): RequestPackage
 	{
 		return RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '192.0.2.1', 'GET', '/', [
 			'Host' => 'example.com'

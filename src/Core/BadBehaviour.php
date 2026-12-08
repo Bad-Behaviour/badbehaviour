@@ -11,7 +11,6 @@ use BadBehaviour\Configuration;
 use BadBehaviour\Core\Interfaces\AdapterInterface;
 use BadBehaviour\Core\Interfaces\CacheInterface;
 use BadBehaviour\Core\Interfaces\GeoIpInterface;
-use BadBehaviour\Core\Interfaces\LoggerInterface;
 use BadBehaviour\Detection\AgenticBehaviorDetector;
 use BadBehaviour\Detection\AssetScrapingDetector;
 use BadBehaviour\Detection\BehavioralDetector;
@@ -27,6 +26,7 @@ use BadBehaviour\Util\ErrorReporter;
 use BadBehaviour\Util\HeaderUtil;
 use BadBehaviour\Util\IpUtil;
 use BadBehaviour\Util\RequestPackage;
+use BadBehaviour\Util\Log;
 
 class BadBehaviour
 {
@@ -35,7 +35,6 @@ class BadBehaviour
 
 	private Configuration $config;
 	private AdapterInterface $adapter;
-	private ?LoggerInterface $logger;
 	private ?CacheInterface $cache;
 	private ?GeoIpInterface $geoip;
 	private RegistryInterface $registry;
@@ -86,7 +85,8 @@ class BadBehaviour
 		Configuration $config,
 		?RegistryInterface $registry = null,
 		?CacheInterface $cache = null
-	) {
+	)
+	{
 		$this->config = $config;
 		$this->adapter = $config->adapter ?? throw new \InvalidArgumentException('Adapter is required');
 
@@ -94,10 +94,14 @@ class BadBehaviour
 		// returns the same values Configuration::from_array() built.
 		// This prevents the adapter from re-loading from disk and getting
 		// different/stale values.
-		if (method_exists($this->adapter, 'set_configuration')) {
-			try {
+		if (method_exists($this->adapter, 'set_configuration'))
+		{
+			try
+			{
 				$this->adapter->set_configuration($config);
-			} catch (\Throwable $e) {
+			}
+			catch (\Throwable $e)
+			{
 				ErrorReporter::error($this->adapter,
 					'Failed to inject Configuration into adapter',
 					['error' => $e->getMessage()],
@@ -106,7 +110,6 @@ class BadBehaviour
 			}
 		}
 
-		$this->logger = $config->logger;
 		// Cache resolution priority:
 		//   1. explicit constructor argument (testing/manual override)
 		//   2. $config->cache (production setting via Configuration)
@@ -119,18 +122,27 @@ class BadBehaviour
 		// === Registry: explicit injection > config file > preset default ===
 		// Registry loading can fail (missing file, parse error). Always fall
 		// back to the configured preset — never throw on missing registry.
-		try {
-			if ($registry !== null) {
+		try
+		{
+			if ($registry !== null)
+			{
 				$this->registry = $registry;
-			} else {
-				try {
+			}
+			else
+			{
+				try
+				{
 					$this->registry = RegistryFactory::from_file();
-				} catch (\Throwable $e) {
+				}
+				catch (\Throwable $e)
+				{
 					// bb_registry.php missing or invalid — use the configured preset
 					$this->registry = Presets::load($config->get_preset());
 				}
 			}
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// Preset loading failed too — last-resort fallback
 			ErrorReporter::error($this->adapter,
 				'BadBehaviour registry load failed; using minimal default', [
@@ -169,16 +181,23 @@ class BadBehaviour
 		// provider setup) is non-fatal: the refresher stays null and
 		// run_internal() treats on-demand refresh as a no-op. Detection
 		// continues to work using the shipped static IP ranges.
-		if ($this->config->on_demand_ip_refresh_enabled) {
-			try {
+		if ($this->config->on_demand_ip_refresh_enabled)
+		{
+			try
+			{
 				// Pick the best available cache backend. Prefer explicit
 				// config injection; fall back to the adapter if it implements
 				// CacheInterface.
-				if ($this->cache !== null) {
+				if ($this->cache !== null)
+				{
 					$cache = $this->cache;
-				} elseif ($this->adapter instanceof CacheInterface) {
+				}
+				elseif ($this->adapter instanceof CacheInterface)
+				{
 					$cache = $this->adapter;
-				} else {
+				}
+				else
+				{
 					throw new \RuntimeException(
 						'No CacheInterface available — pass $config->cache or use an adapter that implements CacheInterface'
 						);
@@ -198,7 +217,9 @@ class BadBehaviour
 						'cloud_providers'         => $this->config->on_demand_ip_refresh_cloud_providers ?: null,
 					],
 					);
-			} catch (\Throwable $e) {
+			}
+			catch (\Throwable $e)
+			{
 				ErrorReporter::error($this->adapter,
 					'BadBehaviour: on-demand refresher init failed; disabled',
 					[
@@ -220,17 +241,22 @@ class BadBehaviour
 		// default to match BB 2.x's behavior (operators who upgrade and
 		// relied on the implicit cleanup get it back). Operators who never
 		// want it can set `log_retention.enabled => false`.
-		if ($this->config->log_retention_enabled) {
-			try {
+		if ($this->config->log_retention_enabled)
+		{
+			try
+			{
 				$cache = $this->cache ?? ($this->adapter instanceof CacheInterface ? $this->adapter : null);
-				if ($cache !== null) {
+				if ($cache !== null)
+				{
 					$this->log_retention_checker = new \BadBehaviour\Util\LogRetention(
 						adapter: $this->adapter,
 						config: $this->config,
 						cache: $cache,
 						);
 				}
-			} catch (\Throwable $e) {
+			}
+			catch (\Throwable $e)
+			{
 				ErrorReporter::error($this->adapter,
 					'BadBehaviour: log retention init failed; disabled',
 					[
@@ -273,12 +299,16 @@ class BadBehaviour
 	 */
 	public function peek_cleanup_decision(): ?\BadBehaviour\Util\RetentionDecision
 	{
-		if ($this->log_retention_checker === null) {
+		if ($this->log_retention_checker === null)
+		{
 			return null;
 		}
-		try {
+		try
+		{
 			return $this->log_retention_checker->maybe_cleanup();
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::error($this->adapter,
 				'peek_cleanup_decision failed', [
 					'error' => $e->getMessage(),
@@ -306,12 +336,16 @@ class BadBehaviour
 	 */
 	public function force_cleanup_now(): ?\BadBehaviour\Util\RetentionResult
 	{
-		if ($this->log_retention_checker === null) {
+		if ($this->log_retention_checker === null)
+		{
 			return null;
 		}
-		try {
+		try
+		{
 			return $this->log_retention_checker->force_cleanup_now();
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::error($this->adapter,
 				'force_cleanup_now failed', [
 					'error' => $e->getMessage(),
@@ -327,7 +361,8 @@ class BadBehaviour
 	 */
 	public function get_last_cleanup_result(): ?\BadBehaviour\Util\RetentionResult
 	{
-		if ($this->log_retention_checker === null) {
+		if ($this->log_retention_checker === null)
+		{
 			return null;
 		}
 		return $this->log_retention_checker->get_last_result();
@@ -360,13 +395,17 @@ class BadBehaviour
 	 */
 	public function peek_refresh_decision(): ?\BadBehaviour\Feeds\RefreshDecision
 	{
-		try {
+		try
+		{
 			$refresher = $this->build_refresher();
-			if ($refresher === null) {
+			if ($refresher === null)
+			{
 				return null;
 			}
 			return $refresher->maybe_refresh();
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::error($this->adapter,
 				'peek_refresh_decision failed', [
 					'error' => $e->getMessage(),
@@ -411,13 +450,17 @@ class BadBehaviour
 	 */
 	public function force_refresh_now(): ?\BadBehaviour\Feeds\RefreshResult
 	{
-		try {
+		try
+		{
 			$refresher = $this->build_refresher();
-			if ($refresher === null) {
+			if ($refresher === null)
+			{
 				return null;
 			}
 			return $refresher->do_refresh();
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::error($this->adapter,
 				'force_refresh_now failed', [
 					'error' => $e->getMessage(),
@@ -443,15 +486,18 @@ class BadBehaviour
 	public function register_shutdown_refresh(): bool
 	{
 		$refresher = $this->build_refresher();
-		if ($refresher === null) {
+		if ($refresher === null)
+		{
 			return false;
 		}
 
-		register_shutdown_function(static function () use ($refresher): void {
+		register_shutdown_function(static function () use ($refresher): void
+		{
 			// Re-evaluate gates at shutdown time (cache state may have
 			// changed since register_shutdown_refresh() was called).
 			$decision = $refresher->maybe_refresh();
-			if ($decision->should_schedule) {
+			if ($decision->should_schedule)
+			{
 				$refresher->do_refresh();
 			}
 		});
@@ -468,7 +514,8 @@ class BadBehaviour
 	public function get_last_refresh_result(): ?\BadBehaviour\Feeds\RefreshResult
 	{
 		$refresher = $this->build_refresher();
-		if ($refresher === null) {
+		if ($refresher === null)
+		{
 			return null;
 		}
 		return $refresher->get_last_result();
@@ -489,16 +536,20 @@ class BadBehaviour
 
 	private function build_refresher(): ?\BadBehaviour\Feeds\OnDemandRefresher
 	{
-		if (!$this->config->on_demand_ip_refresh_enabled) {
+		if (!$this->config->on_demand_ip_refresh_enabled)
+		{
 			return null;
 		}
-		if ($this->refresher_instance !== null) {
+		if ($this->refresher_instance !== null)
+		{
 			return $this->refresher_instance;
 		}
 
-		try {
+		try
+		{
 			$cache = $this->resolve_cache();
-			if ($cache === null) {
+			if ($cache === null)
+			{
 				return null;
 			}
 
@@ -520,7 +571,9 @@ class BadBehaviour
 				],
 				);
 			return $this->refresher_instance;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::error($this->adapter,
 				'OnDemandRefresher construction failed', [
 					'error' => $e->getMessage(),
@@ -537,10 +590,12 @@ class BadBehaviour
 	 */
 	private function resolve_cache(): ?\BadBehaviour\Core\Interfaces\CacheInterface
 	{
-		if ($this->config->cache instanceof \BadBehaviour\Core\Interfaces\CacheInterface) {
+		if ($this->config->cache instanceof \BadBehaviour\Core\Interfaces\CacheInterface)
+		{
 			return $this->config->cache;
 		}
-		if ($this->adapter instanceof \BadBehaviour\Core\Interfaces\CacheInterface) {
+		if ($this->adapter instanceof \BadBehaviour\Core\Interfaces\CacheInterface)
+		{
 			return $this->adapter;
 		}
 		return null;
@@ -564,10 +619,14 @@ class BadBehaviour
 	 */
 	public function is_in_safe_mode(): bool
 	{
-		if (method_exists($this->adapter, 'is_safe_mode')) {
-			try {
+		if (method_exists($this->adapter, 'is_safe_mode'))
+		{
+			try
+			{
 				return $this->adapter->is_safe_mode();
-			} catch (\Throwable $e) {
+			}
+			catch (\Throwable $e)
+			{
 				return false;
 			}
 		}
@@ -586,7 +645,8 @@ class BadBehaviour
 	 */
 	public function is_monitor_only(): bool
 	{
-		if ($this->config->get_strictness() === 'monitor-only') {
+		if ($this->config->get_strictness() === 'monitor-only')
+		{
 			return true;
 		}
 		// Detect "all defenses off" as effectively monitor-only
@@ -612,7 +672,8 @@ class BadBehaviour
 	 */
 	public function is_monitor_only_effective(): bool
 	{
-		if ($this->is_in_safe_mode()) {
+		if ($this->is_in_safe_mode())
+		{
 			return true;
 		}
 		return $this->is_monitor_only();
@@ -674,27 +735,35 @@ class BadBehaviour
 			'last_result'             => $this->get_last_cleanup_result()?->to_array(),
 		];
 
-
 		$config_loaded = false;
-		if (method_exists($this->adapter, 'is_config_loaded')) {
-			try {
+		if (method_exists($this->adapter, 'is_config_loaded'))
+		{
+			try
+			{
 				$config_loaded = $this->adapter->is_config_loaded();
-			} catch (\Throwable $e) {
+			}
+			catch (\Throwable $e)
+			{
 				$config_loaded = false;
 			}
 		}
 
 		$hint = null;
-		if ($safe_mode) {
+		if ($safe_mode)
+		{
 			$hint = 'BadBehaviour config is missing or invalid. '
 				  . 'Create config/bb_config.php from config/bb_config.example.php. '
 				  . 'Traffic is being logged but no requests are being blocked.';
-		} elseif ($strictness === 'monitor-only') {
+		}
+		elseif ($strictness === 'monitor-only')
+		{
 			$hint = 'BadBehaviour is in monitor-only mode by configuration. '
 				  . 'Traffic is logged but not blocked. Change strictness to \'normal\' '
 				  . 'or \'strict\' when you\'re ready to enforce. '
 				  . 'Only obvious attacks (empty UA, raw XSS in URI) are still enforced.';
-		} elseif ($monitor_only_effective && !$safe_mode) {
+		}
+		elseif ($monitor_only_effective)
+		{
 			// All defenses off but not by user choice
 			$hint = 'All active defenses are disabled. Set strictness to \'normal\' '
 				  . 'or \'strict\' in your config to enable bot protection.';
@@ -715,9 +784,15 @@ class BadBehaviour
 		];
 	}
 
-	public function run(array $server = null): Result
+	/**
+	 * Run the detection pipeline for the current request.
+	 *
+	 * @param array<string, mixed>|null $server Server environment; defaults to $_SERVER.
+	 */
+	public function run(?array $server = null): Result
 	{
-		if (php_sapi_name() === 'cli') {
+		if (php_sapi_name() === 'cli')
+		{
 			return Result::allow();
 		}
 
@@ -726,7 +801,8 @@ class BadBehaviour
 		// because 95%+ of traffic is CSS/JS/images/fonts and we don't
 		// want to spend even one cycle of CPU on them.
 		$uri = $server['REQUEST_URI'] ?? $_SERVER['REQUEST_URI'] ?? '/';
-		if ($this->should_skip_static($uri)) {
+		if ($this->should_skip_static($uri))
+		{
 			return Result::allow();
 		}
 
@@ -734,9 +810,12 @@ class BadBehaviour
 		// The entire request pipeline is wrapped so that ANY unexpected
 		// exception degrades gracefully to "allow" instead of 500.
 		// BadBehaviour must NEVER be the reason the host application goes down.
-		try {
+		try
+		{
 			return $this->run_internal($server);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::fatal($e, 'BadBehaviour::run');
 			return Result::allow();
 		}
@@ -747,6 +826,8 @@ class BadBehaviour
 	 *
 	 * Extracted from run() so the top-level try/catch in run() can
 	 * convert any uncaught exception into a logged "allow" fallback.
+	 *
+	 * @param array<string, mixed>|null $server Server environment; defaults to $_SERVER.
 	 */
 	private function run_internal(?array $server): Result
 	{
@@ -769,7 +850,8 @@ class BadBehaviour
 
 		// FAST PATH 1: Empty UA → immediate block. NEVER demoted in
 		// monitor-only mode — no UA = never a legitimate request.
-		if (empty($package->user_agent) || strlen(trim($package->user_agent)) < 5) {
+		if (empty($package->user_agent) || strlen(trim($package->user_agent)) < 5)
+		{
 			$result = Result::block(
 				ResultCode::BLOCKED_MALICIOUS_UA,
 				'Empty or invalid User-Agent',
@@ -780,16 +862,20 @@ class BadBehaviour
 		}
 
 		// FAST PATH 2: Whitelisted IP → immediate allow (skip all detectors)
-		if ($this->is_whitelisted($package)) {
+		if ($this->is_whitelisted($package))
+		{
 			$result = Result::allow($package);
 			$this->log_and_return($package, $result);
 			return $result;
 		}
 
 		// Enrich with GeoIP (only if available — avoid cost when not configured)
-		if ($this->geoip) {
-			try {
-				if ($geoip = $this->geoip->lookup($package->ip)) {
+		if ($this->geoip)
+		{
+			try
+			{
+				if ($geoip = $this->geoip->lookup($package->ip))
+				{
 					$package = $package->with_enrichment(
 						$geoip['asn'] ?? null,
 						$geoip['country'] ?? null,
@@ -797,17 +883,22 @@ class BadBehaviour
 						null
 					);
 				}
-			} catch (\Throwable $e) {
+			}
+			catch (\Throwable $e)
+			{
 				// GeoIP failures must not break detection
 			}
 		}
 
 		// Enrich with fingerprints (cheap — just string hashing)
-		try {
+		try
+		{
 			$ja3 = HeaderUtil::get_ja3_fingerprint();
 			$h2  = HeaderUtil::get_h2_settings();
 			$package = $package->with_enrichment(null, null, $ja3, $h2);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// Fingerprint computation is best-effort
 		}
 
@@ -853,27 +944,36 @@ class BadBehaviour
 
 		// Set up hard timeout via pcntl_alarm (Unix only)
 		$bb_pcntl_available = function_exists('pcntl_signal') && function_exists('pcntl_alarm');
-		if ($bb_pcntl_available) {
-			pcntl_signal(SIGALRM, function() {
+		if ($bb_pcntl_available)
+		{
+			pcntl_signal(SIGALRM, function ()
+			{
 				throw new \RuntimeException('bb_detection_timeout');
 			});
 		}
 
 		// Wrap the detection pipeline
-		try {
-			if ($bb_pcntl_available) {
+		try
+		{
+			if ($bb_pcntl_available)
+			{
 				pcntl_alarm((int)ceil($bb_budget_seconds));
 			}
 
 			$result = $this->detect($package);
 
-			if ($bb_pcntl_available) {
+			if ($bb_pcntl_available)
+			{
 				pcntl_alarm(0); // Cancel alarm
 			}
 
-		} catch (\RuntimeException $e) {
-			if (strpos($e->getMessage(), 'bb_detection_timeout') !== false) {
-				if ($bb_pcntl_available) {
+		}
+		catch (\RuntimeException $e)
+		{
+			if (strpos($e->getMessage(), 'bb_detection_timeout') !== false)
+			{
+				if ($bb_pcntl_available)
+				{
 					pcntl_alarm(0);
 				}
 
@@ -883,15 +983,17 @@ class BadBehaviour
 					[
 						'elapsed_ms' => round((microtime(true) - $bb_run_start) * 1000, 2),
 						'budget_ms' => $bb_budget_seconds * 1000,
-						'uri' => $package->request_uri ?? 'unknown',
-						'ip' => $package->ip ?? 'unknown',
+						'uri' => $package->request_uri,
+						'ip' => $package->ip,
 						'hint' => 'Detection exceeded time limit. Check slow detectors or disabled features.',
 					],
 					'bb_detection_timeout'
 					);
 
 				$result = Result::allow($package);
-			} else {
+			}
+			else
+			{
 				throw $e;
 			}
 		}
@@ -908,16 +1010,21 @@ class BadBehaviour
 
 	public function run_test_package(RequestPackage $package): Result
 	{
-		try {
-			if ($this->should_skip_static($package->request_uri)) {
+		try
+		{
+			if ($this->should_skip_static($package->request_uri))
+			{
 				return Result::allow($package);
 			}
 
-			try {
+			try
+			{
 				$ja3 = HeaderUtil::get_ja3_fingerprint();
 				$h2 = HeaderUtil::get_h2_settings();
 				$package = $package->with_enrichment(null, null, $ja3, $h2);
-			} catch (\Throwable $e) {
+			}
+			catch (\Throwable $e)
+			{
 				// best-effort enrichment
 			}
 
@@ -925,21 +1032,28 @@ class BadBehaviour
 			$result = $this->maybe_demote_to_monitored($result);
 
 			// Same logging logic as run()
-			if ($this->config->logging) {
+			if ($this->config->logging)
+			{
 				$should_log = $result->is_enforced_block()
 					|| $result->is_monitored()
 					|| ($result->code === ResultCode::ALLOWED && $this->config->verbose);
-				if ($should_log) {
-					try {
+				if ($should_log)
+				{
+					try
+					{
 						$this->adapter->log_request($package, $result);
-					} catch (\Throwable $e) {
+					}
+					catch (\Throwable $e)
+					{
 						// Silent: logging failure during test must not affect result
 					}
 				}
 			}
 
 			return $result;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::fatal($e, 'BadBehaviour::run_test_package');
 			return Result::allow($package);
 		}
@@ -999,7 +1113,8 @@ class BadBehaviour
 		// If they didn't, log a warning and return normally so the
 		// application can serve the request (which is the correct
 		// outcome for ALLOWED and MONITORED results).
-		if (!$result->is_actionable()) {
+		if (!$result->is_actionable())
+		{
 			ErrorReporter::warning(
 				$this->adapter,
 				'handle_result() called on non-actionable result; passing through to application',
@@ -1015,9 +1130,11 @@ class BadBehaviour
 			return;
 		}
 
-		if ($result->requires_challenge()) {
+		if ($result->requires_challenge())
+		{
+			// serve_challenge() never returns — it renders the challenge
+			// page and exits.
 			$this->serve_challenge($result);
-			return;
 		}
 
 		$this->serve_block_page($result);
@@ -1026,12 +1143,21 @@ class BadBehaviour
 	private function detect(RequestPackage $package): Result
 	{
 		// 1. Whitelist (always-on, immediate allow)
-		if ($this->is_whitelisted($package)) return Result::allow($package);
+		if ($this->is_whitelisted($package))
+		{
+			return Result::allow($package);
+		}
 
 		// 2. Custom Rules (always-on, can block/challenge/allow/log)
-		try {
-			if ($result = $this->check_custom_rules($package)) return $result;
-		} catch (\Throwable $e) {
+		try
+		{
+			if ($result = $this->check_custom_rules($package))
+			{
+				return $result;
+			}
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::error($this->adapter, 'custom_rules check failed', [
 				'error' => $e->getMessage(),
 			], 'custom_rules_check_failure');
@@ -1043,9 +1169,15 @@ class BadBehaviour
 		// If this returns null, the bot is either unknown or verification
 		// failed. In either case, BlacklistDetector MUST NOT make a bot
 		// classification decision — it only detects attack patterns.
-		try {
-			if ($result = $this->bot_detector->detect($package)) return $result;
-		} catch (\Throwable $e) {
+		try
+		{
+			if ($result = $this->bot_detector->detect($package))
+			{
+				return $result;
+			}
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::error($this->adapter, 'BotDetector failed', [
 				'error' => $e->getMessage(),
 			], 'bot_detector_failure');
@@ -1054,10 +1186,17 @@ class BadBehaviour
 		// === Experimental / FP-risk detectors (gated by config) ===
 
 		// 3b. Head Request Detection (catches HEAD flooding)
-		if ($this->config->enable_head_request_detection) {
-			try {
-				if ($result = $this->head_detector->detect($package)) return $result;
-			} catch (\Throwable $e) {
+		if ($this->config->enable_head_request_detection)
+		{
+			try
+			{
+				if ($result = $this->head_detector->detect($package))
+				{
+					return $result;
+				}
+			}
+			catch (\Throwable $e)
+			{
 				ErrorReporter::error($this->adapter, 'HeadRequestDetector failed', [
 					'error' => $e->getMessage(),
 				], 'head_detector_failure');
@@ -1065,10 +1204,17 @@ class BadBehaviour
 		}
 
 		// 4. Client Hints Validation (catches spoofed UAs)
-		if ($this->config->enable_client_hints_validation) {
-			try {
-				if ($result = $this->client_hints_detector->detect($package)) return $result;
-			} catch (\Throwable $e) {
+		if ($this->config->enable_client_hints_validation)
+		{
+			try
+			{
+				if ($result = $this->client_hints_detector->detect($package))
+				{
+					return $result;
+				}
+			}
+			catch (\Throwable $e)
+			{
 				ErrorReporter::error($this->adapter, 'ClientHintsDetector failed', [
 					'error' => $e->getMessage(),
 				], 'client_hints_detector_failure');
@@ -1083,19 +1229,32 @@ class BadBehaviour
 		// ua_is_bot short-circuit was removed because it produced false
 		// positives on legitimate search engines (YandexBot, bingbot,
 		// Baiduspider all match /bot|spider/i in the UA).
-		try {
-			if ($result = $this->blacklist_detector->detect($package)) return $result;
-		} catch (\Throwable $e) {
+		try
+		{
+			if ($result = $this->blacklist_detector->detect($package))
+			{
+				return $result;
+			}
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::error($this->adapter, 'BlacklistDetector failed', [
 				'error' => $e->getMessage(),
 			], 'blacklist_detector_failure');
 		}
 
 		// 5b. Asset Scraping Detection (catches AI training scrapers)
-		if ($this->config->enable_asset_scraping_detection) {
-			try {
-				if ($result = $this->asset_detector->detect($package)) return $result;
-			} catch (\Throwable $e) {
+		if ($this->config->enable_asset_scraping_detection)
+		{
+			try
+			{
+				if ($result = $this->asset_detector->detect($package))
+				{
+					return $result;
+				}
+			}
+			catch (\Throwable $e)
+			{
 				ErrorReporter::error($this->adapter, 'AssetScrapingDetector failed', [
 					'error' => $e->getMessage(),
 				], 'asset_detector_failure');
@@ -1103,10 +1262,17 @@ class BadBehaviour
 		}
 
 		// 6. Behavioral (rate, rotating UA, think time) (FP risk — OFF in normal strictness)
-		if ($this->config->enable_behavioral_analysis) {
-			try {
-				if ($result = $this->behavioral_detector->detect($package)) return $result;
-			} catch (\Throwable $e) {
+		if ($this->config->enable_behavioral_analysis)
+		{
+			try
+			{
+				if ($result = $this->behavioral_detector->detect($package))
+				{
+					return $result;
+				}
+			}
+			catch (\Throwable $e)
+			{
 				ErrorReporter::error($this->adapter, 'BehavioralDetector failed', [
 					'error' => $e->getMessage(),
 				], 'behavioral_detector_failure');
@@ -1114,10 +1280,17 @@ class BadBehaviour
 		}
 
 		// 7. Agentic Detection (AI agent patterns)
-		if ($this->config->enable_agentic_detection) {
-			try {
-				if ($result = $this->agentic_detector->detect($package)) return $result;
-			} catch (\Throwable $e) {
+		if ($this->config->enable_agentic_detection)
+		{
+			try
+			{
+				if ($result = $this->agentic_detector->detect($package))
+				{
+					return $result;
+				}
+			}
+			catch (\Throwable $e)
+			{
 				ErrorReporter::error($this->adapter, 'AgenticBehaviorDetector failed', [
 					'error' => $e->getMessage(),
 				], 'agentic_detector_failure');
@@ -1125,10 +1298,17 @@ class BadBehaviour
 		}
 
 		// 8. Rate limiting (ON in normal/strict strictness)
-		if ($this->config->rate_limit_enabled) {
-			try {
-				if ($result = $this->rate_limit_detector->detect($package)) return $result;
-			} catch (\Throwable $e) {
+		if ($this->config->rate_limit_enabled)
+		{
+			try
+			{
+				if ($result = $this->rate_limit_detector->detect($package))
+				{
+					return $result;
+				}
+			}
+			catch (\Throwable $e)
+			{
 				ErrorReporter::error($this->adapter, 'RateLimitDetector failed', [
 					'error' => $e->getMessage(),
 				], 'rate_limit_detector_failure');
@@ -1136,10 +1316,17 @@ class BadBehaviour
 		}
 
 		// 9. DNSBL (network dependent — OFF by default)
-		if ($this->config->dnsbl_enabled) {
-			try {
-				if ($result = $this->dnsbl_detector->detect($package)) return $result;
-			} catch (\Throwable $e) {
+		if ($this->config->dnsbl_enabled)
+		{
+			try
+			{
+				if ($result = $this->dnsbl_detector->detect($package))
+				{
+					return $result;
+				}
+			}
+			catch (\Throwable $e)
+			{
 				ErrorReporter::error($this->adapter, 'DnsblDetector failed', [
 					'error' => $e->getMessage(),
 				], 'dnsbl_detector_failure');
@@ -1147,10 +1334,17 @@ class BadBehaviour
 		}
 
 		// 10. Fingerprinting
-		if ($this->config->enable_fingerprinting) {
-			try {
-				if ($result = $this->fingerprint_detector->detect($package)) return $result;
-			} catch (\Throwable $e) {
+		if ($this->config->enable_fingerprinting)
+		{
+			try
+			{
+				if ($result = $this->fingerprint_detector->detect($package))
+				{
+					return $result;
+				}
+			}
+			catch (\Throwable $e)
+			{
 				ErrorReporter::error($this->adapter, 'FingerprintDetector failed', [
 					'error' => $e->getMessage(),
 				], 'fingerprint_detector_failure');
@@ -1190,11 +1384,13 @@ class BadBehaviour
 	 */
 	private function maybe_demote_to_monitored(Result $result): Result
 	{
-		if ($result->code === ResultCode::ALLOWED) {
+		if ($result->code === ResultCode::ALLOWED)
+		{
 			return $result;
 		}
 
-		if (!$this->is_monitor_only_effective()) {
+		if (!$this->is_monitor_only_effective())
+		{
 			return $result;
 		}
 
@@ -1203,7 +1399,8 @@ class BadBehaviour
 		// BLOCKED_MALICIOUS_UA with message 'Empty or invalid User-Agent'.
 		// Keep it enforced even in monitor-only.
 		if ($result->code === ResultCode::BLOCKED_MALICIOUS_UA
-			&& $result->message === 'Empty or invalid User-Agent') {
+			&& $result->message === 'Empty or invalid User-Agent')
+			{
 			return $result;
 		}
 
@@ -1211,7 +1408,8 @@ class BadBehaviour
 		// Identified by metadata['tier'] === 'raw_uri' (set by BlacklistDetector
 		// Tier 0.5). Browsers never produce raw <script>, javascript:, etc.
 		// in the URI — they always percent-encode.
-		if (isset($result->metadata['tier']) && $result->metadata['tier'] === 'raw_uri') {
+		if (isset($result->metadata['tier']) && $result->metadata['tier'] === 'raw_uri')
+		{
 			return $result;
 		}
 
@@ -1237,7 +1435,8 @@ class BadBehaviour
 	 */
 	private function log_and_return(RequestPackage $package, Result $result): void
 	{
-		if (!$this->config->logging) {
+		if (!$this->config->logging)
+		{
 			return;
 		}
 
@@ -1245,13 +1444,17 @@ class BadBehaviour
 			|| $result->is_monitored()
 			|| ($result->code === ResultCode::ALLOWED && $this->config->verbose);
 
-		if (!$should_log) {
+		if (!$should_log)
+		{
 			return;
 		}
 
-		try {
+		try
+		{
 			$this->adapter->log_request($package, $result);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::error($this->adapter,
 				'log_request failed (further errors suppressed)', [
 					'error' => $e->getMessage(),
@@ -1303,13 +1506,17 @@ class BadBehaviour
 	 */
 	private function maybe_schedule_refresh(): void
 	{
-		if ($this->refresh_checker === null) {
+		if ($this->refresh_checker === null)
+		{
 			return;
 		}
 
-		try {
+		try
+		{
 			$decision = $this->refresh_checker->maybe_refresh();
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// Defensive: maybe_refresh() shouldn't throw, but if a
 			// future bug introduces one, we MUST NOT crash the request.
 			ErrorReporter::error($this->adapter,
@@ -1323,7 +1530,8 @@ class BadBehaviour
 			return;
 		}
 
-		if (!$decision->should_schedule) {
+		if (!$decision->should_schedule)
+		{
 			return;
 		}
 
@@ -1342,14 +1550,18 @@ class BadBehaviour
 		// which outlives this request scope for the duration of the
 		// shutdown sequence).
 		$refresher = $this->refresh_checker;
-		register_shutdown_function(static function () use ($refresher): void {
-			try {
+		register_shutdown_function(static function () use ($refresher): void
+		{
+			try
+			{
 				$refresher->do_refresh();
-			} catch (\Throwable $e) {
+			}
+			catch (\Throwable $e)
+			{
 				// Defensive: do_refresh() shouldn't throw, but if it
 				// ever does (a future bug, a network stack that throws
 				// during shutdown), swallow + log.
-				error_log(
+				Log::write(
 					'[BadBehaviour] on-demand refresh shutdown handler threw: '
 					. $e->getMessage()
 					);
@@ -1370,13 +1582,17 @@ class BadBehaviour
 	 */
 	private function maybe_schedule_cleanup(): void
 	{
-		if ($this->log_retention_checker === null) {
+		if ($this->log_retention_checker === null)
+		{
 			return;
 		}
 
-		try {
+		try
+		{
 			$decision = $this->log_retention_checker->maybe_cleanup();
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::error($this->adapter,
 				'log cleanup gate threw; skipping',
 				[
@@ -1388,17 +1604,22 @@ class BadBehaviour
 			return;
 		}
 
-		if (!$decision->should_cleanup) {
+		if (!$decision->should_cleanup)
+		{
 			return;
 		}
 
 		// Schedule the slow work for after the response is sent.
 		$retention = $this->log_retention_checker;
-		register_shutdown_function(static function () use ($retention): void {
-			try {
+		register_shutdown_function(static function () use ($retention): void
+		{
+			try
+			{
 				$retention->do_cleanup();
-			} catch (\Throwable $e) {
-				error_log(
+			}
+			catch (\Throwable $e)
+			{
+				Log::write(
 					'[BadBehaviour] log cleanup shutdown handler threw: '
 					. $e->getMessage()
 					);
@@ -1409,23 +1630,31 @@ class BadBehaviour
 	// === Static Resource Skip Logic ===
 	private function should_skip_static(string $uri): bool
 	{
-		try {
-			$path = parse_url($uri, PHP_URL_PATH) ?? $uri;
+		try
+		{
+			$parsed_path = parse_url($uri, PHP_URL_PATH);
+			$path = is_string($parsed_path) ? $parsed_path : $uri;
 
 			// Check skip_extensions
-			foreach ($this->config->skip_static_extensions as $ext) {
-				if (str_ends_with(strtolower($path), '.' . $ext)) {
+			foreach ($this->config->skip_static_extensions as $ext)
+			{
+				if (str_ends_with(strtolower($path), '.' . $ext))
+				{
 					return true;
 				}
 			}
 
 			// Check skip_paths
-			foreach ($this->config->skip_static_paths as $prefix) {
-				if (str_starts_with($path, $prefix)) {
+			foreach ($this->config->skip_static_paths as $prefix)
+			{
+				if (str_starts_with($path, $prefix))
+				{
 					return true;
 				}
 			}
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// If static-skip evaluation fails, don't skip — proceed with detection
 		}
 
@@ -1434,37 +1663,45 @@ class BadBehaviour
 
 	private function is_whitelisted(RequestPackage $package): bool
 	{
-		try {
+		try
+		{
 			$whitelist = $this->adapter->get_whitelist();
-			if (!is_array($whitelist)) {
-				return false;
-			}
 
-			if (!empty($whitelist['ip']) && IpUtil::match_any($package->ip, $whitelist['ip'])) {
+			if (!empty($whitelist['ip']) && IpUtil::match_any($package->ip, $whitelist['ip']))
+			{
 				return true;
 			}
 
-			if (!empty($whitelist['useragent']) && in_array($package->user_agent, $whitelist['useragent'], true)) {
+			if (!empty($whitelist['useragent']) && in_array($package->user_agent, $whitelist['useragent'], true))
+			{
 				return true;
 			}
 
-			if (!empty($whitelist['url'])) {
+			if (!empty($whitelist['url']))
+			{
 				$clean = strtok($package->request_uri, '?');
-				foreach ($whitelist['url'] as $prefix) {
-					if (str_starts_with($clean, $prefix)) {
+				$clean = is_string($clean) ? $clean : '';
+				foreach ($whitelist['url'] as $prefix)
+				{
+					if (str_starts_with($clean, $prefix))
+					{
 						return true;
 					}
 				}
 			}
 
-			if (!empty($whitelist['asn']) && $package->asn && in_array($package->asn, $whitelist['asn'], true)) {
+			if (!empty($whitelist['asn']) && $package->asn && in_array($package->asn, $whitelist['asn'], true))
+			{
 				return true;
 			}
 
-			if (!empty($whitelist['country']) && $package->country && in_array($package->country, $whitelist['country'], true)) {
+			if (!empty($whitelist['country']) && $package->country && in_array($package->country, $whitelist['country'], true))
+			{
 				return true;
 			}
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// Whitelist lookup failure must not produce a security bypass,
 			// but also must not crash. Treat as "not whitelisted".
 		}
@@ -1474,11 +1711,16 @@ class BadBehaviour
 
 	private function check_custom_rules(RequestPackage $package): ?Result
 	{
-		foreach ($this->config->custom_rules as $rule) {
-			if (!is_array($rule)) continue;
+		foreach ($this->config->custom_rules as $rule)
+		{
+			if (!is_array($rule))
+			{
+				continue;
+			}
 
-			$match = match($rule['type'] ?? '') {
-				'ip'         => IpUtil::match_any($package->ip, (array)($rule['value'] ?? [])),
+			$match = match($rule['type'] ?? '')
+			{
+				'ip'         => IpUtil::match_any($package->ip, self::string_list($rule['value'] ?? [])),
 				'ua_regex'   => @preg_match($rule['value'] ?? '', $package->user_agent) === 1,
 				'ua_contains'=> stripos($package->user_agent, $rule['value'] ?? '') !== false,
 				'asn'        => $package->asn && $package->asn === ($rule['value'] ?? ''),
@@ -1488,8 +1730,10 @@ class BadBehaviour
 				default      => false,
 			};
 
-			if ($match) {
-				return match($rule['action'] ?? 'block') {
+			if ($match)
+			{
+				return match($rule['action'] ?? 'block')
+				{
 					'allow'     => Result::allow($package),
 					'challenge' => Result::challenge(ResultCode::CHALLENGE_REQUIRED, 'Custom rule challenge', $package),
 					'log'       => null,
@@ -1500,30 +1744,67 @@ class BadBehaviour
 		return null;
 	}
 
+	/**
+	 * Normalize a config value into a list of strings.
+	 *
+	 * Custom rules carry their match values as loosely-typed config
+	 * entries; this narrows them to the string lists the matching
+	 * helpers expect, dropping anything that isn't a scalar.
+	 *
+	 * @return list<string>
+	 */
+	private static function string_list(mixed $value): array
+	{
+		if (!is_array($value))
+		{
+			$value = [$value];
+		}
+
+		$out = [];
+		foreach ($value as $item)
+		{
+			if (is_string($item))
+			{
+				$out[] = $item;
+			}
+			elseif (is_int($item) || is_float($item))
+			{
+				$out[] = (string) $item;
+			}
+		}
+
+		return $out;
+	}
+
 	private function install_once(): void
 	{
-		if ($this->install_done) {
+		if ($this->install_done)
+		{
 			return;
 		}
 		// Set FIRST so we never retry on this process, even if install fails
 		$this->install_done = true;
 
-		if (defined('BB_NO_CREATE') || !$this->config->logging) {
+		if (defined('BB_NO_CREATE') || !$this->config->logging)
+		{
 			return;
 		}
 
 		// CRITICAL: install errors must NEVER propagate.
 		// The host application must continue serving even if the log table
 		// cannot be created (DB down, missing privileges, schema mismatch, etc.)
-		try {
-			$table = $this->config->adapter->get_settings()['log_table'] ?? 'bad_behaviour';
+		try
+		{
+			$table = $this->adapter->get_settings()['log_table'] ?? 'bad_behaviour';
 			$schema = $this->adapter->get_table_schema($table);
 
 			// Handle both array (SQLite) and string (MySQL)
 			$statements = is_array($schema) ? $schema : [$schema];
 
-			foreach ($statements as $sql) {
-				if (!$this->adapter->query($sql)) {
+			foreach ($statements as $sql)
+			{
+				if (!$this->adapter->query($sql))
+				{
 					ErrorReporter::error($this->adapter,
 						'table creation query returned false', [
 							'sql_preview' => substr((string)$sql, 0, 200),
@@ -1531,7 +1812,9 @@ class BadBehaviour
 						);
 				}
 			}
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// Swallow + log. Logging itself must not throw.
 			ErrorReporter::error($this->adapter, 'install_once failed', [
 				'error' => $e->getMessage(),
@@ -1555,28 +1838,34 @@ class BadBehaviour
 		// Why opportunistic: zero ops burden for hosts that already have
 		// bin/install-bb.php running; zero extra work for hosts that don't
 		// care about cold-start optimization.
-		if ($this->refresh_checker === null) {
+		if ($this->refresh_checker === null)
+		{
 			return; // On-demand refresh not enabled — nothing to seed.
 		}
 
 		// Skip if cache already has data (any non-empty payload counts).
-		try {
+		try
+		{
 			$existing = $this->cache !== null
 				? $this->cache->get(OnDemandRefresher::CACHE_KEY_MERGED)
 				: ($this->adapter instanceof CacheInterface
 					? $this->adapter->get(OnDemandRefresher::CACHE_KEY_MERGED)
 					: null);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			$existing = null;
 		}
 
-		if (is_array($existing) && !empty($existing['data'])) {
+		if (is_array($existing) && !empty($existing['data']))
+		{
 			return;
 		}
 
 		// Skip during CLI — no per-request latency concern, but also no
 		// point running from a CLI process's first request.
-		if (php_sapi_name() === 'cli') {
+		if (php_sapi_name() === 'cli')
+		{
 			return;
 		}
 
@@ -1586,14 +1875,16 @@ class BadBehaviour
 		$install_budget = 3.0;
 		$start = microtime(true);
 
-		try {
+		try
+		{
 			// Build a one-shot refresher with the install-time budget.
 			// We deliberately don't reuse $this->refresh_checker here
 			// because its options are already locked-in for runtime use.
 			$cache = $this->cache ?? ($this->adapter instanceof CacheInterface
 				? $this->adapter
 				: null);
-			if ($cache === null) {
+			if ($cache === null)
+			{
 				return; // No cache backend; nothing to do.
 			}
 
@@ -1614,7 +1905,8 @@ class BadBehaviour
 
 			// Acquire the lock (fresh install — no contention expected).
 			$decision = $seeder->maybe_refresh();
-			if (!$decision->should_schedule) {
+			if (!$decision->should_schedule)
+			{
 				// Another worker seeded concurrently. That's fine — we
 				// don't need to do anything.
 				return;
@@ -1623,20 +1915,25 @@ class BadBehaviour
 			// Run the fetch synchronously, capped by the budget.
 			$result = $seeder->do_refresh();
 
-			if ($result->cache_written) {
-				error_log(sprintf(
+			if ($result->cache_written)
+			{
+				Log::write(sprintf(
 					'[BadBehaviour] install_once: seeded %d CIDRs from %d feeds in %.2fs',
 					$result->cidr_count,
 					$result->successful_feed_count(),
 					microtime(true) - $start
 					));
-			} else {
-				error_log(
+			}
+			else
+			{
+				Log::write(
 					'[BadBehaviour] install_once: seed fetch returned no data; '
 					. 'cache left empty. Operator should run bin/install-bb.php manually.'
 					);
 			}
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// Never let install_once throw. Worst case the user gets a
 			// cold-start window and the on-demand refresher catches up
 			// on a later request.
@@ -1658,43 +1955,53 @@ class BadBehaviour
 		// see an unbounded table. Same pattern as the IP refresh seed:
 		// opt-in via config, opportunistic via install_once, hosts that
 		// want guaranteed cleanup run bin/cleanup-logs.php during install.
-		if ($this->log_retention_checker === null) {
+		if ($this->log_retention_checker === null)
+		{
 			return;
 		}
 
 		// Skip if cleanup has run recently (any non-null last_run counts).
-		try {
+		try
+		{
 			$existing = $this->cache !== null
 			? $this->cache->get(\BadBehaviour\Util\LogRetention::CACHE_KEY_LAST_RUN)
 			: ($this->adapter instanceof CacheInterface
 				? $this->adapter->get(\BadBehaviour\Util\LogRetention::CACHE_KEY_LAST_RUN)
 				: null);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			$existing = null;
 		}
 
-		if ($existing !== null) {
+		if ($existing !== null)
+		{
 			return;
 		}
 
 		// Skip during CLI.
-		if (php_sapi_name() === 'cli') {
+		if (php_sapi_name() === 'cli')
+		{
 			return;
 		}
 
 		// Cap seeding at 1 second.
 		$start = microtime(true);
-		try {
+		try
+		{
 			$result = $this->log_retention_checker->force_cleanup_now();
-			if ($result !== null && $result->success) {
-				error_log(sprintf(
+			if ($result !== null && $result->success)
+			{
+				Log::write(sprintf(
 					'[BadBehaviour] install_once: cleaned %d rows from %s in %.2fs',
 					$result->rows_deleted,
 					$result->log_table,
 					microtime(true) - $start
 					));
 			}
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::error($this->adapter,
 				'install_once: opportunistic log cleanup failed',
 				[
@@ -1709,14 +2016,19 @@ class BadBehaviour
 
 	private function serve_challenge(Result $result): never
 	{
-		try {
+		try
+		{
 			$challenge = $this->create_challenge();
-			$html = $challenge->render($result->package?->request_uri ?? '/');
+			$package = $result->package;
+			$uri = $package !== null ? $package->request_uri : '/';
+			$html = $challenge->render($uri);
 
 			http_response_code(403);
 			header('Content-Type: text/html; charset=utf-8');
 			echo $html;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// If challenge rendering fails, fall back to block page
 			ErrorReporter::error($this->adapter, 'challenge render failed', [
 				'error' => $e->getMessage(),
@@ -1728,13 +2040,15 @@ class BadBehaviour
 
 	private function serve_block_page(Result $result): never
 	{
-		try {
+		try
+		{
 			http_response_code($result->http_status());
 			header('Content-Type: text/html; charset=utf-8');
 
 			$support = htmlspecialchars($result->support_key ?? 'unknown');
 			$message = htmlspecialchars($result->message);
-			$uri = htmlspecialchars($result->package?->request_uri ?? '/');
+			$package = $result->package;
+			$uri = htmlspecialchars($package !== null ? $package->request_uri : '/');
 
 			// Use !empty() consistently for both flags
 			$show_email = !empty($this->config->show_contact_info);
@@ -1742,7 +2056,8 @@ class BadBehaviour
 
 			$email = $show_email ? htmlspecialchars((string) $this->adapter->get_email()) : null;
 
-			if ($detailed) {
+			if ($detailed)
+			{
 				$contact_para = ($show_email && $email)
 				? "<p>If you are unable to fix the problem yourself, please contact <a href=\"mailto:$email\">$email</a> and provide the technical support key shown above.</p>"
 				: '';
@@ -1754,7 +2069,9 @@ class BadBehaviour
 			<p>Your technical support key is: <strong>$support</strong></p>
 			$contact_para
 HTML;
-			} else {
+			}
+			else
+			{
 				$content = <<<HTML
 			<h1>Access Denied</h1>
 			<p>You don't have permission to access this resource.</p>
@@ -1784,14 +2101,19 @@ HTML;
 </body>
 </html>
 HTML;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// Last-resort: at least output a minimal plain-text block page
 			// rather than letting BadBehaviour crash the response.
-			try {
+			try
+			{
 				http_response_code($result->http_status());
 				header('Content-Type: text/plain; charset=utf-8');
 				echo "Access Denied\nReference: " . htmlspecialchars($result->support_key ?? 'unknown') . "\n";
-			} catch (\Throwable $e2) {
+			}
+			catch (\Throwable $e2)
+			{
 				// Truly nothing we can do; exit gracefully
 			}
 		}
@@ -1800,7 +2122,8 @@ HTML;
 
 	private function create_challenge(): \BadBehaviour\Challenge\ChallengeInterface
 	{
-		return match($this->config->challenge_provider) {
+		return match($this->config->challenge_provider)
+		{
 			'hcaptcha'    => new \BadBehaviour\Challenge\HCaptchaChallenge($this->config),
 			'recaptcha'   => new \BadBehaviour\Challenge\RecaptchaChallenge($this->config),
 			'turnstile'   => new \BadBehaviour\Challenge\TurnstileChallenge($this->config),
@@ -1809,17 +2132,23 @@ HTML;
 	}
 
 	// Convenience factory
+	/**
+	 * Build a BadBehaviour instance from an adapter's settings.
+	 *
+	 * @param array<string, mixed> $config_overrides Values that take precedence over the adapter's own settings.
+	 */
 	public static function with_adapter(
 		\BadBehaviour\Core\Interfaces\AdapterInterface $adapter,
 		array $config_overrides = []
-	): self {
+	): self
+	{
 		// Load settings from adapter (which reads bb_config.php for WackoWiki)
-		try {
+		try
+		{
 			$adapter_settings = $adapter->get_settings();
-			if (!is_array($adapter_settings)) {
-				$adapter_settings = [];
-			}
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			$adapter_settings = [];
 		}
 

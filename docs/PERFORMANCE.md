@@ -1,6 +1,8 @@
 # Performance — Bad Behaviour 3.0
 
 > Measured on PHP 8.3.32, OPcache enabled, single process, Generic adapter, in-memory cache. Run with `php tests/benchmark.php > your_baseline.txt` and `diff` against the shipped baselines to validate your environment.
+>
+> Bad Behaviour 3.0 requires **PHP 8.4+**; the shipped baselines predate that floor and are still a valid yardstick for relative comparisons.
 
 ## Headline Numbers
 
@@ -210,7 +212,7 @@ The PHPUnit suite runs the same scenarios but emits results to STDERR (so they d
 
 The shipped baselines were measured on:
 
-- **PHP**: 8.3.32 with OPcache enabled
+- **PHP**: 8.3.32 with OPcache enabled (library floor is now PHP 8.4)
 - **Adapter**: `GenericAdapter` (in-memory, no DB round-trips)
 - **Cache**: In-memory counters / behavior profiles
 - **Bot registry**: ~100 bots across search, AI, social, SEO, archive, feed reader, shopping, cloud infrastructure, monitoring, security scanner, residential proxy

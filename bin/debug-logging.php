@@ -23,16 +23,16 @@ ErrorReporter::reset();
 // Step 1: Load the user's config
 // ============================================================
 $user_config = [
-    'preset'     => 'full',
-    'strictness' => 'normal',
-    'logging'    => true,
-    'verbose'    => true,
-    'dynamic_ip_ranges' => [
-        'enabled' => true,
-    ],
-    'on_demand_ip_refresh' => [
-        'enabled' => true,
-    ],
+	'preset'     => 'full',
+	'strictness' => 'normal',
+	'logging'    => true,
+	'verbose'    => true,
+	'dynamic_ip_ranges' => [
+		'enabled' => true,
+	],
+	'on_demand_ip_refresh' => [
+		'enabled' => true,
+	],
 ];
 
 echo "=== STEP 1: User config (as if loaded from bb_config.php) ===\n";
@@ -45,8 +45,9 @@ $adapter = new GenericAdapter();
 $config = Configuration::from_array($user_config, $adapter);
 
 // Simulate what BadBehaviour::__construct() does
-if (method_exists($adapter, 'set_configuration')) {
-    $adapter->set_configuration($config);
+if (method_exists($adapter, 'set_configuration'))
+{
+	$adapter->set_configuration($config);
 }
 
 echo "=== STEP 2: Configuration object after from_array() ===\n";
@@ -75,17 +76,21 @@ echo "\n";
 // ============================================================
 echo "=== STEP 4: Did BadBehaviour inject Configuration into adapter? ===\n";
 $reflection = new ReflectionClass($adapter);
-if ($reflection->hasProperty('configuration')) {
-    $prop = $reflection->getProperty('configuration');
-    $prop->setAccessible(true);
-    $injected_config = $prop->getValue($adapter);
-    echo "  Configuration injected: " . ($injected_config !== null ? 'YES' : 'NO') . "\n";
-    if ($injected_config !== null) {
-        echo "  Injected config logging:  " . var_export($injected_config->logging, true) . "\n";
-        echo "  Injected config verbose:  " . var_export($injected_config->verbose, true) . "\n";
-    }
-} else {
-    echo "  Adapter doesn't have 'configuration' property (set_configuration not applied)\n";
+if ($reflection->hasProperty('configuration'))
+{
+	$prop = $reflection->getProperty('configuration');
+	$prop->setAccessible(true);
+	$injected_config = $prop->getValue($adapter);
+	echo "  Configuration injected: " . ($injected_config !== null ? 'YES' : 'NO') . "\n";
+	if ($injected_config !== null)
+	{
+		echo "  Injected config logging:  " . var_export($injected_config->logging, true) . "\n";
+		echo "  Injected config verbose:  " . var_export($injected_config->verbose, true) . "\n";
+	}
+}
+else
+{
+	echo "  Adapter doesn't have 'configuration' property (set_configuration not applied)\n";
 }
 echo "\n";
 
@@ -95,8 +100,8 @@ echo "\n";
 echo "=== STEP 5: Simulating log_and_return() decision ===\n";
 
 $package = RequestPackage::create_for_test(
-    user_agent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-    ip: '203.0.113.1',
+	user_agent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+	ip: '203.0.113.1',
 );
 
 $result = Result::allow($package);
@@ -107,8 +112,8 @@ echo "  Config logging:        " . var_export($config->logging, true) . "\n";
 echo "  Config verbose:        " . var_export($config->verbose, true) . "\n";
 
 $should_log = $result->is_enforced_block()
-    || $result->is_monitored()
-    || ($result->code === ResultCode::ALLOWED && $config->verbose);
+	|| $result->is_monitored()
+	|| ($result->code === ResultCode::ALLOWED && $config->verbose);
 
 echo "  should_log evaluates to: " . var_export($should_log, true) . "\n";
 echo "  (expected: true — verbose=true means ALLOWED requests are logged)\n";
@@ -121,19 +126,19 @@ echo "=== STEP 8: Full pipeline test with verbose=true ===\n";
 
 class LoggingSpyAdapter extends GenericAdapter
 {
-    public int $log_request_calls = 0;
-    public array $logged_requests = [];
+	public int $log_request_calls = 0;
+	public array $logged_requests = [];
 
-    public function log_request(\BadBehaviour\Util\RequestPackage $package, \BadBehaviour\Core\Result $result): void
-    {
-        $this->log_request_calls++;
-        $this->logged_requests[] = [
-            'code'        => $result->code->value,
-            'enforcement' => $result->enforcement->value,
-            'ip'          => $package->ip,
-        ];
-        echo "    [SPY] log_request() called: code={$result->code->value}, ip={$package->ip}\n";
-    }
+	public function log_request(\BadBehaviour\Util\RequestPackage $package, \BadBehaviour\Core\Result $result): void
+	{
+		$this->log_request_calls++;
+		$this->logged_requests[] = [
+			'code'        => $result->code->value,
+			'enforcement' => $result->enforcement->value,
+			'ip'          => $package->ip,
+		];
+		echo "    [SPY] log_request() called: code={$result->code->value}, ip={$package->ip}\n";
+	}
 }
 
 $spy_adapter = new LoggingSpyAdapter();
@@ -141,9 +146,9 @@ $spy_config = Configuration::from_array($user_config, $spy_adapter);
 $bb = new BadBehaviour($spy_config);
 
 $test_package = RequestPackage::create_for_test(
-    user_agent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-    ip: '203.0.113.100',
-    uri: '/test-page',
+	user_agent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+	ip: '203.0.113.100',
+	uri: '/test-page',
 );
 
 echo "  Calling BadBehaviour::run_test_package()...\n";
@@ -153,9 +158,12 @@ echo "  Result code: " . $test_result->code->value . "\n";
 echo "  Spy log_request() was called " . $spy_adapter->log_request_calls . " times\n";
 echo "  (expected: 1 — ALLOWED + verbose=true should trigger logging)\n";
 
-if ($spy_adapter->log_request_calls === 0) {
-    echo "\n  ✗ BUG CONFIRMED: log_request() was never called despite verbose=true\n";
-} else {
-    echo "\n  ✓ log_request() was called correctly\n";
+if ($spy_adapter->log_request_calls === 0)
+{
+	echo "\n  ✗ BUG CONFIRMED: log_request() was never called despite verbose=true\n";
+}
+else
+{
+	echo "\n  ✓ log_request() was called correctly\n";
 }
 echo "\n";

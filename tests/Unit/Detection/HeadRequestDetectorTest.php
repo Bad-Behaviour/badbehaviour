@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Detection;
 
 use BadBehaviour\Detection\HeadRequestDetector;
@@ -8,17 +10,18 @@ use BadBehaviour\Core\Interfaces\AdapterInterface;
 use BadBehaviour\Util\RequestPackage;
 use BadBehaviour\Core\ResultCode;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\MockObject\Stub;
 
 class HeadRequestDetectorTest extends TestCase
 {
 
 	private HeadRequestDetector $detector;
 
-	private AdapterInterface $adapter;
+	private AdapterInterface&Stub $adapter;
 
 	protected function setUp(): void
 	{
-		$this->adapter = $this->createMock(AdapterInterface::class);
+		$this->adapter = $this->createStub(AdapterInterface::class);
 		$config = Configuration::from_array([
 			'enable_head_request_detection' => true,
 			'head_require_referer' => true,
@@ -80,13 +83,15 @@ class HeadRequestDetectorTest extends TestCase
 		$session_id = 'test-session';
 		$counter = 0;
 
-		$this->adapter->method('get_behavior_profile')->willReturnCallback(function ($sid) use (&$counter) {
+		$this->adapter->method('get_behavior_profile')->willReturnCallback(function ($sid) use (&$counter)
+		{
 			return [
 				'head_count' => $counter
 			];
 		});
 
-		$this->adapter->method('save_behavior_profile')->willReturnCallback(function ($sid, $profile, $ttl) use (&$counter) {
+		$this->adapter->method('save_behavior_profile')->willReturnCallback(function ($sid, $profile, $ttl) use (&$counter)
+		{
 			$counter = $profile['head_count'];
 			return true;
 		});
@@ -94,7 +99,8 @@ class HeadRequestDetectorTest extends TestCase
 		// 20 HEAD requests pass (counter goes 1, 2, ..., 20)
 		// 21st request exceeds threshold of 20
 		$result = null;
-		for ($i = 0; $i < 21; $i ++) {
+		for ($i = 0; $i < 21; $i ++)
+		{
 			$package = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '203.0.113.1', 'HEAD', '/page' . $i, [
 				'Referer' => 'https://example.com/admin'
 			], [], $session_id);
@@ -109,7 +115,8 @@ class HeadRequestDetectorTest extends TestCase
 	public function test_head_probing_blocked_after_threshold(): void
 	{
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});
@@ -117,7 +124,8 @@ class HeadRequestDetectorTest extends TestCase
 		// All HEAD requests have Referer (pass signal 1)
 		// But probe count exceeds 50
 		$result = null;
-		for ($i = 0; $i < 51; $i ++) {
+		for ($i = 0; $i < 51; $i ++)
+		{
 			$package = RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '198.51.100.42', 'HEAD', '/page' . $i, [
 				'Referer' => 'https://example.com/admin'
 			]);

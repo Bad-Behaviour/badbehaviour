@@ -56,7 +56,8 @@ use BadBehaviour\Util\ErrorReporter;
 
 $opts = getopt('', ['force', 'dry-run', 'verbose', 'help']);
 
-if (isset($opts['help'])) {
+if (isset($opts['help']))
+{
 	fwrite(STDOUT, <<<HELP
 Usage: php bin/install-bb.php [options]
 
@@ -85,7 +86,8 @@ $verbose = isset($opts['verbose']);
 
 fwrite(STDOUT, "[install-bb] Bootstrapping BadBehaviour...\n");
 
-try {
+try
+{
 	// Use GenericAdapter as the default — this script must work
 	// independently of any specific host application's adapter.
 	// Operators using a custom adapter (WackoWiki, MediaWiki, etc.)
@@ -100,7 +102,9 @@ try {
 		$adapter->get_settings(),
 		$adapter
 	);
-} catch (\Throwable $e) {
+}
+catch (\Throwable $e)
+{
 	fwrite(STDERR, "[install-bb] Configuration load failed: {$e->getMessage()}\n");
 	exit(1);
 }
@@ -109,7 +113,8 @@ try {
 // is running this script, they almost certainly want refresh enabled.
 // Don't auto-flip their config, but warn loudly.
 
-if (!$config->on_demand_ip_refresh_enabled) {
+if (!$config->on_demand_ip_refresh_enabled)
+{
 	fwrite(STDERR, <<<WARN
 
 [install-bb] WARNING: on_demand_ip_refresh is currently disabled in your
@@ -130,12 +135,16 @@ WARN
 // === Resolve cache backend ===
 
 $cache = $config->cache;
-if ($cache === null) {
+if ($cache === null)
+{
 	// Adapter might implement CacheInterface too (WackoWikiAdapter,
 	// MediaWikiAdapter, GenericAdapter all do).
-	if ($adapter instanceof \BadBehaviour\Core\Interfaces\CacheInterface) {
+	if ($adapter instanceof \BadBehaviour\Core\Interfaces\CacheInterface)
+	{
 		$cache = $adapter;
-	} else {
+	}
+	else
+	{
 		fwrite(STDERR, <<<ERR
 
 [install-bb] No cache backend available. Pass a CacheInterface via
@@ -149,20 +158,26 @@ ERR
 
 // === Check if cache already exists and is fresh ===
 
-if (!$force) {
-	try {
+if (!$force)
+{
+	try
+	{
 		$cached = $cache->get(OnDemandRefresher::CACHE_KEY_MERGED);
-	} catch (\Throwable $e) {
+	}
+	catch (\Throwable $e)
+	{
 		// Some adapters (GenericAdapter) return null from get() without
 		// throwing; others (WackoWikiAdapter, MediaWikiAdapter) might
 		// throw on backend failures. Treat both as "no cache".
 		$cached = null;
 	}
 
-	if ($cached !== null && is_array($cached) && isset($cached['fetched'])) {
+	if ($cached !== null && is_array($cached) && isset($cached['fetched']))
+	{
 		$age = time() - (int)$cached['fetched'];
 		$floor = $config->on_demand_ip_refresh_min_age_seconds;
-		if ($age < $floor) {
+		if ($age < $floor)
+		{
 			fwrite(STDOUT, sprintf(
 				"[install-bb] Cache is fresh (%d seconds old, floor=%d). Skipping.\n"
 				. "[install-bb] Use --force to re-seed anyway.\n",
@@ -175,21 +190,27 @@ if (!$force) {
 			"[install-bb] Cache exists but is stale (%d seconds old). Re-seeding.\n",
 			$age
 		));
-	} else {
+	}
+	else
+	{
 		fwrite(STDOUT, "[install-bb] Cache absent or malformed. Seeding fresh.\n");
 	}
-} else {
+}
+else
+{
 	fwrite(STDOUT, "[install-bb] --force: re-seeding regardless of cache state.\n");
 }
 
 // === Build the refresher and run the fetch ===
 
-if ($dry_run) {
+if ($dry_run)
+{
 	fwrite(STDOUT, "[install-bb] --dry-run: building refresher but skipping do_refresh().\n");
 }
 
 $refresher = null;
-try {
+try
+{
 	$registry = new FeedRegistry($cache);
 	$cloud = new CloudIpRangeProvider($cache);
 
@@ -210,7 +231,9 @@ try {
 			'cloud_providers'		 => $config->on_demand_ip_refresh_cloud_providers ?: null,
 		],
 	);
-} catch (\Throwable $e) {
+}
+catch (\Throwable $e)
+{
 	fwrite(STDERR, "[install-bb] Refresher construction failed: {$e->getMessage()}\n");
 	exit(1);
 }
@@ -220,12 +243,14 @@ try {
 // but possible if the operator is testing), respect the lock.
 
 $decision = $refresher->maybe_refresh();
-if (!$decision->should_schedule && !$dry_run) {
+if (!$decision->should_schedule && !$dry_run)
+{
 	// Cache fresh OR another worker holds the lock. Either way,
 	// --force would have bypassed the freshness check; the cooldown
 	// path means we lost a race.
 	fwrite(STDOUT, "[install-bb] Refresher declined: reason={$decision->reason}\n");
-	if (!$force) {
+	if (!$force)
+	{
 		exit(0);
 	}
 	// --force bypassed freshness but the lock is held. Bail.
@@ -233,7 +258,8 @@ if (!$decision->should_schedule && !$dry_run) {
 	exit(1);
 }
 
-if ($dry_run) {
+if ($dry_run)
+{
 	fwrite(STDOUT, "[install-bb] --dry-run complete. No cache written.\n");
 	exit(0);
 }
@@ -246,20 +272,27 @@ $elapsed = microtime(true) - $start;
 
 // === Report ===
 
-if ($verbose) {
+if ($verbose)
+{
 	fwrite(STDOUT, "\n[install-bb] Per-feed status:\n");
-	foreach ($result->feed_status as $name => $status) {
+	foreach ($result->feed_status as $name => $status)
+	{
 		$st = $status['status'] ?? '?';
 		$extra = '';
-		if ($st === 'ok') {
+		if ($st === 'ok')
+		{
 			$extra = sprintf(
 				' (bots=%s cidrs=%s)',
 				$status['bot_count'] ?? '?',
 				$status['cidr_count'] ?? '?'
 			);
-		} elseif ($st === 'error') {
+		}
+		elseif ($st === 'error')
+		{
 			$extra = ' — ' . ($status['error'] ?? 'unknown error');
-		} elseif ($st === 'skipped') {
+		}
+		elseif ($st === 'skipped')
+		{
 			$extra = ' — ' . ($status['reason'] ?? 'unknown reason');
 		}
 		fwrite(STDOUT, "  - {$name}: {$st}{$extra}\n");
@@ -275,7 +308,8 @@ fwrite(STDOUT, sprintf(
 	$result->elapsed_seconds
 ));
 
-if ($result->cache_written) {
+if ($result->cache_written)
+{
 	// === Timestamp source: $result->started_at ===
 	//
 	// OnDemandRefresher::do_refresh() sets started_at = now() - elapsed
@@ -307,11 +341,14 @@ if ($result->cache_written) {
 		: time();
 
 	fwrite(STDOUT, "[install-bb] Cache written (fetched_at={$fetched_at}).\n");
-} else {
+}
+else
+{
 	fwrite(STDOUT, "[install-bb] Cache NOT written (no data to write).\n");
 }
 
-exit(match (true) {
+exit(match (true)
+{
 	$result->success		  => 0,
 	$result->partial		  => 2,
 	default				   => 3,

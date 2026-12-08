@@ -8,7 +8,7 @@ This document covers both **migrating** an existing installation from 2.x and **
 
 ### 1. Minimum Requirements
 
-- **PHP 8.2+** (was 7.0+)
+- **PHP 8.4+** (was 7.0+)
 - Extensions: `json`, `mbstring`, `curl`, `gmp` (for IPv6 CIDR)
 - Composer 2+
 
@@ -215,6 +215,29 @@ if ($result->code === ResultCode::BLOCKED_MALICIOUS_UA) { /* ... */ }
 The final row is a new code introduced in 3.0 with no 2.x equivalent. Use it to filter logs and dashboards for residential-proxy blocks (e.g., `SELECT COUNT(*) FROM bad_behaviour WHERE status_code = 'blocked.residential_proxy'`).
 
 For the full mapping, see `Core/ResultCode.php` — values match the enum's `->value` string.
+
+### 3a. Naming Convention (camelCase → snake_case)
+
+The library uses **snake_case** for every function, method and variable.
+This applies to the public API as well:
+
+```php
+// 3.0.0
+$code->getMessage();
+
+// 3.0.1+
+$code->get_message();
+```
+
+The only camelCase names that remain are the ones that mirror an external
+contract and therefore cannot change:
+
+- `MediaWikiDatabaseInterface::tableName()`, `::selectRow()`, `::affectedRows()`
+- MediaWiki's `getInstance()` / `getMainWANObjectCache()`
+- PHP's magic methods (`__toString()`, …)
+- PHPUnit's `setUp()` / `tearDown()` template methods
+
+Classes, interfaces, traits and enums keep their **CamelCase** names.
 
 ### 4. Adapter Interface
 

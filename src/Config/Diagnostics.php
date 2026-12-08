@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace BadBehaviour\Config;
@@ -29,6 +30,9 @@ final class Diagnostics
 		self::$unknown_keys_seen[$dotted_key][] = $value;
 	}
 
+	/**
+	 * @param array<string, mixed> $context
+	 */
 	public static function record_warning(string $code, string $message, array $context = []): void
 	{
 		self::$warnings[$code] = ['message' => $message, 'context' => $context];
@@ -40,7 +44,7 @@ final class Diagnostics
 		return self::$unknown_keys_seen;
 	}
 
-	/** @return array<string, array{message: string, context: array}> */
+	/** @return array<string, array{message: string, context: array<string, mixed>}> */
 	public static function warnings(): array
 	{
 		return self::$warnings;
@@ -52,5 +56,7 @@ final class Diagnostics
 		self::$warnings = [];
 	}
 
-	private function __construct() {}
+	private function __construct()
+	{
+	}
 }

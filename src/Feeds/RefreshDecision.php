@@ -25,43 +25,46 @@ namespace BadBehaviour\Feeds;
  */
 final readonly class RefreshDecision
 {
-    private function __construct(
-        public bool $should_schedule,
-        public string $reason,
-        public ?int $cache_age,
-        public ?int $staleness_floor,
-    ) {}
+	private function __construct(
+		public bool $should_schedule,
+		public string $reason,
+		public ?int $cache_age,
+		public ?int $staleness_floor,
+	)
+	{
+	}
 
-    public static function skip(string $reason): self
-    {
-        return new self(
-            should_schedule: false,
-            reason: $reason,
-            cache_age: null,
-            staleness_floor: null,
-        );
-    }
+	public static function skip(string $reason): self
+	{
+		return new self(
+			should_schedule: false,
+			reason: $reason,
+			cache_age: null,
+			staleness_floor: null,
+		);
+	}
 
-    public static function schedule(string $reason, ?int $cache_age, int $staleness_floor): self
-    {
-        return new self(
-            should_schedule: true,
-            reason: $reason,
-            cache_age: $cache_age,
-            staleness_floor: $staleness_floor,
-        );
-    }
+	public static function schedule(string $reason, ?int $cache_age, int $staleness_floor): self
+	{
+		return new self(
+			should_schedule: true,
+			reason: $reason,
+			cache_age: $cache_age,
+			staleness_floor: $staleness_floor,
+		);
+	}
 
-    public function __toString(): string
-    {
-        if ($this->should_schedule) {
-            return sprintf(
-                'RefreshDecision(schedule, reason=%s, cache_age=%ds, floor=%ds)',
-                $this->reason,
-                $this->cache_age ?? -1,
-                $this->staleness_floor ?? -1,
-            );
-        }
-        return sprintf('RefreshDecision(skip, reason=%s)', $this->reason);
-    }
+	public function __toString(): string
+	{
+		if ($this->should_schedule)
+		{
+			return sprintf(
+				'RefreshDecision(schedule, reason=%s, cache_age=%ds, floor=%ds)',
+				$this->reason,
+				$this->cache_age ?? -1,
+				$this->staleness_floor ?? -1,
+			);
+		}
+		return sprintf('RefreshDecision(skip, reason=%s)', $this->reason);
+	}
 }

@@ -46,6 +46,8 @@
  * ALWAYS add 'cloud_infrastructure' to include_categories as a safety net.
  */
 
+declare(strict_types=1);
+
 return [
 	// ===== PRESET =====
 	//

@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Detection;
 
 use BadBehaviour\Bot\BotAction;
@@ -55,9 +57,12 @@ final class BotDetectorCategoryOverrideTest extends TestCase
 	// ============================================================
 	// Helpers
 	// ============================================================
+	/**
+	 * @param array<string, mixed> $overrides
+	 */
 	private function make_config(array $overrides = []): Configuration
 	{
-		$adapter = $this->createMock(AdapterInterface::class);
+		$adapter = $this->createStub(AdapterInterface::class);
 		$adapter->method('get_settings')->willReturn([]);
 
 		return Configuration::from_array(array_merge([
@@ -88,12 +93,17 @@ final class BotDetectorCategoryOverrideTest extends TestCase
 		$config = $config ?? $this->make_config();
 		$registry = $registry ?? new InMemoryRegistry();
 
-		$adapter = $this->createMock(AdapterInterface::class);
+		$adapter = $this->createStub(AdapterInterface::class);
 		$adapter->method('get_settings')->willReturn([]);
 
 		return new BotDetector($config, $adapter, $registry);
 	}
 
+	/**
+	 * @param list<string> $user_agent_patterns
+	 * @param list<string> $ip_ranges
+	 * @param list<string> $dns_suffixes
+	 */
 	private function make_definition(BotCategory $category, BotAction $default_action = BotAction::ALLOW, string $id = 'test_bot', ?string $robots_txt_token = null, array $user_agent_patterns = [
 		'TestBot/1.0'
 	], array $ip_ranges = [], bool $verify_dns = false, array $dns_suffixes = []): BotDefinition
@@ -101,11 +111,14 @@ final class BotDetectorCategoryOverrideTest extends TestCase
 		return new BotDefinition(id: $id, name: 'Test Bot', user_agent_patterns: $user_agent_patterns, host_patterns: [], ip_ranges: $ip_ranges, verify_dns: $verify_dns, dns_suffixes: $dns_suffixes, category: $category, robots_txt_token: $robots_txt_token, default_action: $default_action);
 	}
 
-	private function run_one(BotDetector $detector, BotDefinition $def, bool $verified = false): ?Result
+	private function run_one(BotDetector $detector, ?BotDefinition $def, bool $verified = false): Result
 	{
+		$this->assertNotNull($def, 'Registry must contain the bot definition under test');
 		$ua = $def->user_agent_patterns[0] . ' (Mozilla compatible)';
 		$package = RequestPackage::create_for_test(user_agent: $ua, ip: '203.0.113.10');
-		return $detector->detect($package);
+		$result = $detector->detect($package);
+		$this->assertNotNull($result, 'BotDetector must classify a matching bot');
+		return $result;
 	}
 
 	// ============================================================
@@ -156,7 +169,8 @@ final class BotDetectorCategoryOverrideTest extends TestCase
 	public function test_cloud_infrastructure_default_action_runtime_contract(): void
 	{
 		$default = new DefaultRegistry();
-		foreach ($default->cloud_infrastructure() as $def) {
+		foreach ($default->cloud_infrastructure() as $def)
+		{
 			$this->assertSame(BotAction::ALLOW, $def->default_action, "DefaultRegistry ships {$def->id} with default_action={$def->default_action->value}, expected ALLOW");
 		}
 	}
@@ -164,7 +178,7 @@ final class BotDetectorCategoryOverrideTest extends TestCase
 	// ============================================================
 	// 2. USER CATEGORY OVERRIDES
 	// ============================================================
-	#[DataProvider('overrideListProvider')]
+	#[DataProvider('override_list_provider')]
 	public function test_category_override_wins_over_default_logic(string $list_key, ResultCode $expected_code, ?EnforcementAction $expected_enforcement): void
 	{
 		$config = $this->make_config([
@@ -188,12 +202,16 @@ final class BotDetectorCategoryOverrideTest extends TestCase
 
 		$this->assertInstanceOf(Result::class, $result);
 		$this->assertSame($expected_code, $result->code, "category override list '$list_key' must yield code {$expected_code->value}");
-		if ($expected_enforcement !== null) {
+		if ($expected_enforcement !== null)
+		{
 			$this->assertSame($expected_enforcement, $result->enforcement);
 		}
 	}
 
-	public static function overrideListProvider(): array
+	/**
+	 * @return array<string, array{string, ResultCode, EnforcementAction|null}>
+	 */
+	public static function override_list_provider(): array
 	{
 		return [
 			'blocked wins over default' => [
@@ -248,7 +266,7 @@ final class BotDetectorCategoryOverrideTest extends TestCase
 	// ============================================================
 	// 3. DEFAULT CATEGORY-SPECIFIC LOGIC
 	// ============================================================
-	#[DataProvider('alwaysAllowedCategoryProvider')]
+	#[DataProvider('always_allowed_category_provider')]
 	public function test_revenue_categories_allow_verified_bots(BotCategory $category, string $bot_id): void
 	{
 		$registry = new InMemoryRegistry([
@@ -263,7 +281,10 @@ final class BotDetectorCategoryOverrideTest extends TestCase
 		$this->assertSame(ResultCode::ALLOWED, $result->code, "{$category->value} / verified → ALLOWED expected");
 	}
 
-	public static function alwaysAllowedCategoryProvider(): array
+	/**
+	 * @return array<string, array{BotCategory, string}>
+	 */
+	public static function always_allowed_category_provider(): array
 	{
 		return [
 			'feed reader' => [
@@ -666,10 +687,12 @@ final class BotDetectorCategoryOverrideTest extends TestCase
 	// ============================================================
 	private function bot_action_from_result(Result $result): BotAction
 	{
-		if ($result->code === ResultCode::CHALLENGE_REQUIRED) {
+		if ($result->code === ResultCode::CHALLENGE_REQUIRED)
+		{
 			return BotAction::CHALLENGE;
 		}
-		if (str_starts_with($result->code->value, 'blocked.')) {
+		if (str_starts_with($result->code->value, 'blocked.'))
+		{
 			return BotAction::BLOCK;
 		}
 		return BotAction::ALLOW; // ALLOW and LOG_ONLY are indistinguishable

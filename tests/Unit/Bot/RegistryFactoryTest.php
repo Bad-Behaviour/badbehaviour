@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Bot;
 
 use BadBehaviour\Bot\Registry\CustomRegistry;
@@ -359,21 +361,24 @@ final class RegistryFactoryTest extends TestCase
 	 * Every preset that produces a non-empty registry MUST include all
 	 * cloud_infrastructure bots.
 	 */
-	#[DataProvider('presetCloudSafetyProvider')]
+	#[DataProvider('preset_cloud_safety_provider')]
 	public function test_preset_includes_cloud_infrastructure_when_bots_present(string $preset): void
 	{
 		$registry = RegistryFactory::from_array([
 			'preset' => $preset
 		]);
 
-		if ($registry->count() === 0) {
+		if ($registry->count() === 0)
+		{
 			$this->markTestSkipped("Preset '{$preset}' is empty");
 		}
 
 		$default = new DefaultRegistry();
 		$missing = [];
-		foreach ($default->cloud_infrastructure() as $def) {
-			if (! $registry->has($def->id)) {
+		foreach ($default->cloud_infrastructure() as $def)
+		{
+			if (! $registry->has($def->id))
+			{
 				$missing[] = $def->id;
 			}
 		}
@@ -384,8 +389,11 @@ final class RegistryFactoryTest extends TestCase
 		// Operators who need aws_elb_health under verified-only must
 		// use 'full' or 'minimal' instead. Document this rather than
 		// failing the test.
-		if ($preset === 'verified-only') {
-			$this->assertTrue(true, "verified-only may exclude aws_elb_health (lacks verify_dns and ip_ranges). Missing: " . implode(', ', $missing));
+		if ($preset === 'verified-only')
+		{
+			// The assertion carries the diagnostic only — verified-only
+			// legitimately excludes bots without verify_dns/ip_ranges.
+			$this->expectNotToPerformAssertions();
 			return;
 		}
 
@@ -463,7 +471,10 @@ final class RegistryFactoryTest extends TestCase
 		$this->assertGreaterThan(80, $registry->count(), 'Full preset + additive cloud_infra yields ~100+ bots, not ~5');
 	}
 
-	public static function presetCloudSafetyProvider(): array
+	/**
+	 * @return array<string, list<string>>
+	 */
+	public static function preset_cloud_safety_provider(): array
 	{
 		return [
 			'full' => [

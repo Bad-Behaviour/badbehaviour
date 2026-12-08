@@ -31,7 +31,7 @@ function run(array $config_overrides = []): Result
 		: [];
 
 	// Merge: file config < overrides
-	$merged = array_merge_recursive($file_config, $config_overrides);
+	$merged = array_merge_recursive($file_config === false ? [] : $file_config, $config_overrides);
 
 	// Create adapter (can be swapped for MediaWiki/WackoWiki)
 	$adapter = new GenericAdapter();
@@ -47,7 +47,8 @@ function run(array $config_overrides = []): Result
 	//   - TRUE  → ENFORCED block/challenge; handle_result() serves 403
 	//   - FALSE → ALLOWED or MONITORED; let application serve normally
 	// Handle blocked/challenge
-	if ($result->is_actionable()) {
+	if ($result->is_actionable())
+	{
 		$bb->handle_result($result);
 	}
 
@@ -60,6 +61,9 @@ function run(array $config_overrides = []): Result
  * Returns TRUE only for ENFORCED blocks/challenges. MONITORED results
  * return FALSE (the request reached the application, so from the host's
  * perspective it was "not blocked").
+ */
+/**
+ * @param array<string, mixed> $config_overrides
  */
 function check(array $config_overrides = []): bool
 {

@@ -52,7 +52,8 @@ class Presets
 	{
 		$base = $base ?? new DefaultRegistry();
 
-		return match ($name) {
+		return match ($name)
+		{
 			'full'             => $base,
 			'minimal'          => self::minimal($base),
 			'verified-only'    => self::verified_only($base),
@@ -138,7 +139,8 @@ class Presets
 	private static function verified_only(RegistryInterface $full): RegistryInterface
 	{
 		$verified = [];
-		foreach ($full->all() as $id => $def) {
+		foreach ($full->all() as $id => $def)
+		{
 			// === CLOUD INFRASTRUCTURE SAFETY OVERRIDE ===
 			//
 			// Always include cloud infrastructure bots, even if they
@@ -153,7 +155,8 @@ class Presets
 			// every other preset (`minimal`, `eu-only`, `no-ai`,
 			// `no-seo`) upholds via the `assert_has_bot` cloud-safety
 			// regression test.
-			if ($def->category === BotCategory::CLOUD_INFRASTRUCTURE) {
+			if ($def->category === BotCategory::CLOUD_INFRASTRUCTURE)
+			{
 				$verified[$id] = $def;
 				continue;
 			}
@@ -165,7 +168,8 @@ class Presets
 			// (e.g., FOSSies, regional search engines without published IPs)
 			// are excluded by this preset.
 			$verified_capable = $def->verify_dns || !empty($def->ip_ranges);
-			if ($verified_capable) {
+			if ($verified_capable)
+			{
 				$verified[$id] = $def;
 			}
 		}
@@ -210,7 +214,8 @@ class Presets
 	private static function exclude_category(
 		RegistryInterface $full,
 		BotCategory $category
-	): RegistryInterface {
+	): RegistryInterface
+	{
 		return FilteredRegistry::by_category($full, exclude: [$category->value]);
 	}
 

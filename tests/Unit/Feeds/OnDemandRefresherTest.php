@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Feeds;
 
 use BadBehaviour\Core\Interfaces\CacheInterface;
@@ -48,12 +50,10 @@ final class OnDemandRefresherTest extends TestCase
 	/**
 	 * Convenience: build a refresher with the test fixtures.
 	 *
-	 * @param
-	 *        	array<string, mixed> $options
-	 * @param
-	 *        	(callable(int, int): int)|null $rng
+	 * @param array<string, mixed> $options
+	 * @param (callable(int, int): int)|null $rng
 	 */
-	private function makeRefresher(array $options = [], ?callable $rng = null): OnDemandRefresher
+	private function make_refresher(array $options = [], ?callable $rng = null): OnDemandRefresher
 	{
 		return new OnDemandRefresher(cache: $this->cache, registry: $this->registry, cloud: $this->cloud, options: $options, clock: fn (): int => $this->current_time, rng: $rng);
 	}
@@ -61,32 +61,33 @@ final class OnDemandRefresherTest extends TestCase
 	// ========================================================================
 	// Gate 1: Probability
 	// ========================================================================
-	public function testGate1ProbabilitySkipsMostRequests(): void
+	public function test_gate1_probability_skips_most_requests(): void
 	{
 		// Force the RNG to always return values other than 1.
 		// Probability gate should fail on every call.
 		$rng = fn (int $min, int $max): int => $max; // never 1
 
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000
 		], $rng);
 
 		// Run 100 times — none should schedule.
-		for ($i = 0; $i < 100; $i ++) {
+		for ($i = 0; $i < 100; $i ++)
+		{
 			$decision = $refresher->maybe_refresh();
 			$this->assertFalse($decision->should_schedule, "Iteration {$i} should not schedule when RNG never rolls 1");
 			$this->assertSame('probability', $decision->reason);
 		}
 	}
 
-	public function testGate1ProbabilityPassesOnExactRoll(): void
+	public function test_gate1_probability_passes_on_exact_roll(): void
 	{
 		// RNG returns exactly 1 every time — gate always passes.
 		// Other gates need to be set up to pass too (no lock, no cache).
 		$rng = fn (int $min, int $max): int => 1;
 
 		// No cache entry → cold_start → schedule.
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0
 		], $rng);
@@ -95,11 +96,11 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertSame('cold_start', $decision->reason);
 	}
 
-	public function testGate1ProbabilityDenominatorZeroIsRejectedAtConstruction(): void
+	public function test_gate1_probability_denominator_zero_is_rejected_at_construction(): void
 	{
 		$this->expectException(\InvalidArgumentException::class);
 		$this->expectExceptionMessage('probability_denominator');
-		$this->makeRefresher([
+		$this->make_refresher([
 			'probability_denominator' => 0
 		]);
 	}
@@ -107,13 +108,13 @@ final class OnDemandRefresherTest extends TestCase
 	// ========================================================================
 	// Gate 2: Cooldown
 	// ========================================================================
-	public function testGate2CooldownSkipsWhenLockExists(): void
+	public function test_gate2_cooldown_skips_when_lock_exists(): void
 	{
 		// Lock is already held by another worker (simulated).
 		$this->cache->set(OnDemandRefresher::CACHE_KEY_LOCK, $this->current_time, 600);
 
 		$rng = fn (int $min, int $max): int => 1; // Gate 1 passes
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0
 		], $rng);
@@ -123,13 +124,13 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertSame('cooldown', $decision->reason);
 	}
 
-	public function testGate2CooldownExpiresWithLockTtl(): void
+	public function test_gate2_cooldown_expires_with_lock_ttl(): void
 	{
 		// Lock set with very short TTL — expires before next call.
 		$this->cache->set(OnDemandRefresher::CACHE_KEY_LOCK, $this->current_time, 1);
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0
 		], $rng);
@@ -144,7 +145,7 @@ final class OnDemandRefresherTest extends TestCase
 	// ========================================================================
 	// Gate 3: Staleness
 	// ========================================================================
-	public function testGate3StalenessSkipsWhenFresh(): void
+	public function test_gate3_staleness_skips_when_fresh(): void
 	{
 		// Cache has been fetched 1 hour ago; min_age is 6 hours.
 		// Gate 3 should reject as "fresh".
@@ -158,7 +159,7 @@ final class OnDemandRefresherTest extends TestCase
 		], 86400);
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 21600
 		], $rng);
@@ -168,7 +169,7 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertSame('fresh', $decision->reason);
 	}
 
-	public function testGate3StalenessSchedulesWhenStale(): void
+	public function test_gate3_staleness_schedules_when_stale(): void
 	{
 		// Cache is 7 hours old; min_age is 6 hours. Should refresh.
 		$this->cache->set(OnDemandRefresher::CACHE_KEY_MERGED, [
@@ -181,7 +182,7 @@ final class OnDemandRefresherTest extends TestCase
 		], 86400);
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 21600
 		], $rng);
@@ -193,13 +194,13 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertSame(21600, $decision->staleness_floor);
 	}
 
-	public function testGate3StalenessSchedulesOnColdStart(): void
+	public function test_gate3_staleness_schedules_on_cold_start(): void
 	{
 		// No cache at all → cold start → schedule.
 		$this->assertNull($this->cache->get(OnDemandRefresher::CACHE_KEY_MERGED));
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 21600
 		], $rng);
@@ -210,7 +211,7 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertNull($decision->cache_age);
 	}
 
-	public function testGate3StalenessTreatsMalformedCacheAsAgeZero(): void
+	public function test_gate3_staleness_treats_malformed_cache_as_age_zero(): void
 	{
 		// Cache value is a string (not the expected array shape).
 		// compute_cache_age treats this as malformed → age 0.
@@ -220,7 +221,7 @@ final class OnDemandRefresherTest extends TestCase
 		$this->cache->set(OnDemandRefresher::CACHE_KEY_MERGED, 'corrupted', 86400);
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 21600
 		], $rng);
@@ -230,7 +231,7 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertFalse($decision->should_schedule);
 	}
 
-	public function testGate3StalenessRejectsFarFutureTimestamps(): void
+	public function test_gate3_staleness_rejects_far_future_timestamps(): void
 	{
 		// Cache value has 'fetched' timestamp 1 hour in the future
 		// (clock skew, NTP correction, etc.). Treat as malformed → age 0.
@@ -244,7 +245,7 @@ final class OnDemandRefresherTest extends TestCase
 		], 86400);
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 21600
 		], $rng);
@@ -256,10 +257,10 @@ final class OnDemandRefresherTest extends TestCase
 	// ========================================================================
 	// Gate 4: Mutex
 	// ========================================================================
-	public function testGate4MutexAcquiredOnSchedule(): void
+	public function test_gate4_mutex_acquired_on_schedule(): void
 	{
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0
 		], $rng);
@@ -274,10 +275,10 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertSame($this->current_time, $lock);
 	}
 
-	public function testGate4MutexPreventsConcurrentSchedule(): void
+	public function test_gate4_mutex_prevents_concurrent_schedule(): void
 	{
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0
 		], $rng);
@@ -292,10 +293,10 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertSame('cooldown', $decision2->reason);
 	}
 
-	public function testGate4MutexClearedAfterRefresh(): void
+	public function test_gate4_mutex_cleared_after_refresh(): void
 	{
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0,
 			'lock_ttl' => 600
@@ -312,7 +313,7 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertTrue($decision->should_schedule);
 	}
 
-	public function testGate4MutexReportsMutexLostOnSetFailure(): void
+	public function test_gate4_mutex_reports_mutex_lost_on_set_failure(): void
 	{
 		// Cache that throws on set() — simulates lock-acquire failure.
 		// The catch is INSIDE try_acquire_lock(), so this surfaces as
@@ -331,27 +332,27 @@ final class OnDemandRefresherTest extends TestCase
 	// ========================================================================
 	// do_refresh() behavior
 	// ========================================================================
-	public function testDoRefreshMergesAllBotFeeds(): void
+	public function test_do_refresh_merges_all_bot_feeds(): void
 	{
 		// Set up two feeds returning different bots.
-		$this->registry->addFeed('google', new FakeIpFeed([
+		$this->registry->add_feed('google', new FakeIpFeed([
 			'googlebot' => [
 				'1.2.3.4/32',
 				'5.6.7.8/32'
 			]
 		]));
-		$this->registry->addFeed('openai', new FakeIpFeed([
+		$this->registry->add_feed('openai', new FakeIpFeed([
 			'gptbot' => [
 				'9.10.11.12/32'
 			]
 		]));
-		$this->cloud->setRanges('aws', [
+		$this->cloud->set_ranges('aws', [
 			'13.14.15.16/32',
 			'17.18.19.20/32'
 		]);
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0
 		], $rng);
@@ -384,16 +385,16 @@ final class OnDemandRefresherTest extends TestCase
 		], $payload['data']['aws_elb_health']);
 	}
 
-	public function testDoRefreshDeduplicatesOverlappingRanges(): void
+	public function test_do_refresh_deduplicates_overlapping_ranges(): void
 	{
 		// Two feeds both return a range for the same bot — should dedup.
-		$this->registry->addFeed('feed-a', new FakeIpFeed([
+		$this->registry->add_feed('feed-a', new FakeIpFeed([
 			'googlebot' => [
 				'1.2.3.4/32',
 				'5.6.7.8/32'
 			]
 		]));
-		$this->registry->addFeed('feed-b', new FakeIpFeed([
+		$this->registry->add_feed('feed-b', new FakeIpFeed([
 			'googlebot' => [
 				'1.2.3.4/32',
 				'9.10.11.12/32'
@@ -401,7 +402,7 @@ final class OnDemandRefresherTest extends TestCase
 		]));
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0
 		], $rng);
@@ -418,17 +419,17 @@ final class OnDemandRefresherTest extends TestCase
 		], $payload['data']['googlebot']);
 	}
 
-	public function testDoRefreshContinuesOnPerFeedFailure(): void
+	public function test_do_refresh_continues_on_per_feed_failure(): void
 	{
-		$this->registry->addFeed('working', new FakeIpFeed([
+		$this->registry->add_feed('working', new FakeIpFeed([
 			'googlebot' => [
 				'1.2.3.4/32'
 			]
 		]));
-		$this->registry->addFeed('broken', new FakeIpFeed(data: [], throws: new \RuntimeException('feed endpoint down')));
+		$this->registry->add_feed('broken', new FakeIpFeed(data: [], throws: new \RuntimeException('feed endpoint down')));
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0
 		], $rng);
@@ -447,13 +448,13 @@ final class OnDemandRefresherTest extends TestCase
 		], $payload['data']['googlebot']);
 	}
 
-	public function testDoRefreshSkipsCacheWriteOnTotalFailure(): void
+	public function test_do_refresh_skips_cache_write_on_total_failure(): void
 	{
-		$this->registry->addFeed('broken-1', new FakeIpFeed(throws: new \RuntimeException('fail 1')));
-		$this->registry->addFeed('broken-2', new FakeIpFeed(throws: new \RuntimeException('fail 2')));
+		$this->registry->add_feed('broken-1', new FakeIpFeed(throws: new \RuntimeException('fail 1')));
+		$this->registry->add_feed('broken-2', new FakeIpFeed(throws: new \RuntimeException('fail 2')));
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0
 		], $rng);
@@ -467,21 +468,21 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertNull($this->cache->get(OnDemandRefresher::CACHE_KEY_MERGED), 'Cache must remain unwritten on total failure');
 	}
 
-	public function testDoRefreshHonorsFeedTimeoutBudget(): void
+	public function test_do_refresh_honors_feed_timeout_budget(): void
 	{
 		// Each feed sleeps 1 second; budget is 1.5s. Should fetch the first
 		// feed, then skip the rest with reason 'budget_exhausted'.
-		$slowFeed = new FakeIpFeed(data: [
+		$slow_feed = new FakeIpFeed(data: [
 			'googlebot' => [
 				'1.2.3.4/32'
 			]
 		], sleep_seconds: 1.0);
-		$this->registry->addFeed('slow-1', $slowFeed);
-		$this->registry->addFeed('slow-2', $slowFeed);
-		$this->registry->addFeed('slow-3', $slowFeed);
+		$this->registry->add_feed('slow-1', $slow_feed);
+		$this->registry->add_feed('slow-2', $slow_feed);
+		$this->registry->add_feed('slow-3', $slow_feed);
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0,
 			'feed_timeout_seconds' => 1.5
@@ -495,9 +496,9 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertGreaterThan(0, count($skipped), 'Slow feeds should be skipped when budget is exhausted');
 	}
 
-	public function testDoRefreshRespectsBotIdFilter(): void
+	public function test_do_refresh_respects_bot_id_filter(): void
 	{
-		$this->registry->addFeed('google', new FakeIpFeed([
+		$this->registry->add_feed('google', new FakeIpFeed([
 			'googlebot' => [
 				'1.2.3.4/32'
 			],
@@ -505,12 +506,12 @@ final class OnDemandRefresherTest extends TestCase
 				'5.6.7.8/32'
 			]
 		]));
-		$this->cloud->setRanges('aws', [
+		$this->cloud->set_ranges('aws', [
 			'9.10.11.12/32'
 		]);
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0,
 			'bot_ids' => [
@@ -527,22 +528,22 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertArrayNotHasKey('aws_elb_health', $payload['data'], 'aws_elb_health must be filtered out (not in bot_ids allow-list)');
 	}
 
-	public function testDoRefreshRespectsCloudProviderFilter(): void
+	public function test_do_refresh_respects_cloud_provider_filter(): void
 	{
-		$this->registry->addFeed('google', new FakeIpFeed([
+		$this->registry->add_feed('google', new FakeIpFeed([
 			'googlebot' => [
 				'1.2.3.4/32'
 			]
 		]));
-		$this->cloud->setRanges('aws', [
+		$this->cloud->set_ranges('aws', [
 			'9.10.11.12/32'
 		]);
-		$this->cloud->setRanges('cloudflare', [
+		$this->cloud->set_ranges('cloudflare', [
 			'13.14.15.16/32'
 		]);
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0,
 			'cloud_providers' => [
@@ -559,18 +560,18 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertArrayNotHasKey('aws_elb_health', $payload['data'], 'aws must be filtered out by cloud_providers option');
 	}
 
-	public function testDoRefreshIsIdempotentForCacheWrite(): void
+	public function test_do_refresh_is_idempotent_for_cache_write(): void
 	{
 		// Two consecutive do_refresh() calls should produce equivalent
 		// cache payloads (modulo timestamp).
-		$this->registry->addFeed('google', new FakeIpFeed([
+		$this->registry->add_feed('google', new FakeIpFeed([
 			'googlebot' => [
 				'1.2.3.4/32'
 			]
 		]));
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0
 		], $rng);
@@ -590,17 +591,17 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertSame($payload1['data'], $payload2['data']);
 	}
 
-	public function testDoRefreshReportsFeedStatus(): void
+	public function test_do_refresh_reports_feed_status(): void
 	{
-		$this->registry->addFeed('ok', new FakeIpFeed([
+		$this->registry->add_feed('ok', new FakeIpFeed([
 			'googlebot' => [
 				'1.2.3.4/32'
 			]
 		]));
-		$this->registry->addFeed('err', new FakeIpFeed(throws: new \RuntimeException('boom')));
+		$this->registry->add_feed('err', new FakeIpFeed(throws: new \RuntimeException('boom')));
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0
 		], $rng);
@@ -616,22 +617,22 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertSame('boom', $result->feed_status['err']['error']);
 	}
 
-	public function testDoRefreshHandlesCloudProviderThrowing(): void
+	public function test_do_refresh_handles_cloud_provider_throwing(): void
 	{
-		$this->registry->addFeed('google', new FakeIpFeed([
+		$this->registry->add_feed('google', new FakeIpFeed([
 			'googlebot' => [
 				'1.2.3.4/32'
 			]
 		]));
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0
 		], $rng);
 
 		// Make the cloud provider throw on every call.
-		$this->cloud->alwaysThrow = new \RuntimeException('cloud api down');
+		$this->cloud->always_throw = new \RuntimeException('cloud api down');
 
 		$refresher->maybe_refresh();
 		$result = $refresher->do_refresh();
@@ -643,7 +644,8 @@ final class OnDemandRefresherTest extends TestCase
 		// All four default cloud providers should be marked error.
 		$cloud_statuses = array_filter($result->feed_status, fn ($_, $k) => str_starts_with($k, 'cloud:'), ARRAY_FILTER_USE_BOTH);
 		$this->assertCount(4, $cloud_statuses, 'All 4 default cloud providers should be attempted');
-		foreach ($cloud_statuses as $status) {
+		foreach ($cloud_statuses as $status)
+		{
 			$this->assertSame('error', $status['status']);
 		}
 	}
@@ -651,41 +653,41 @@ final class OnDemandRefresherTest extends TestCase
 	// ========================================================================
 	// Construction validation
 	// ========================================================================
-	public function testConstructorRejectsNegativeIntegers(): void
+	public function test_constructor_rejects_negative_integers(): void
 	{
 		$this->expectException(\InvalidArgumentException::class);
-		$this->makeRefresher([
+		$this->make_refresher([
 			'min_age_seconds' => - 1
 		]);
 	}
 
-	public function testConstructorRejectsStringInteger(): void
+	public function test_constructor_rejects_string_integer(): void
 	{
 		$this->expectException(\InvalidArgumentException::class);
-		$this->makeRefresher([
+		$this->make_refresher([
 			'lock_ttl' => '600'
 		]); // string, not int
 	}
 
-	public function testConstructorRejectsNonArrayBotIds(): void
+	public function test_constructor_rejects_non_array_bot_ids(): void
 	{
 		$this->expectException(\InvalidArgumentException::class);
-		$this->makeRefresher([
+		$this->make_refresher([
 			'bot_ids' => 'googlebot'
 		]);
 	}
 
-	public function testConstructorRejectsNonArrayCloudProviders(): void
+	public function test_constructor_rejects_non_array_cloud_providers(): void
 	{
 		$this->expectException(\InvalidArgumentException::class);
-		$this->makeRefresher([
+		$this->make_refresher([
 			'cloud_providers' => 'aws'
 		]);
 	}
 
-	public function testDefaultsAreAppliedWhenOptionsEmpty(): void
+	public function test_defaults_are_applied_when_options_empty(): void
 	{
-		$refresher = $this->makeRefresher();
+		$refresher = $this->make_refresher();
 		$opts = $refresher->get_options();
 		$this->assertSame(1000, $opts['probability_denominator']);
 		$this->assertSame(21600, $opts['min_age_seconds']);
@@ -693,9 +695,9 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertSame(604800, $opts['cache_ttl']);
 	}
 
-	public function testConstructorMergesUserOptionsOverDefaults(): void
+	public function test_constructor_merges_user_options_over_defaults(): void
 	{
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'min_age_seconds' => 60
 		]);
 		$opts = $refresher->get_options();
@@ -706,7 +708,7 @@ final class OnDemandRefresherTest extends TestCase
 	// ========================================================================
 	// Edge cases & defensive behavior
 	// ========================================================================
-	public function testMaybeRefreshSurvivesCacheGetException(): void
+	public function test_maybe_refresh_survives_cache_get_exception(): void
 	{
 		$cache = new ThrowingCache('get');
 		$refresher = new OnDemandRefresher(cache: $cache, registry: $this->registry, cloud: $this->cloud, options: [], clock: fn (): int => $this->current_time, rng: fn (int $min, int $max): int => 1);
@@ -719,14 +721,14 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertSame('error', $decision->reason);
 	}
 
-	public function testDoRefreshClearsLockEvenOnException(): void
+	public function test_do_refresh_clears_lock_even_on_exception(): void
 	{
 		// One feed throws, but the do_refresh() finally-equivalent
 		// code path must still clear the lock.
-		$this->registry->addFeed('broken', new FakeIpFeed(throws: new \RuntimeException('boom')));
+		$this->registry->add_feed('broken', new FakeIpFeed(throws: new \RuntimeException('boom')));
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0
 		], $rng);
@@ -738,9 +740,9 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertNull($this->cache->get(OnDemandRefresher::CACHE_KEY_LOCK), 'Lock must be cleared even when feeds throw');
 	}
 
-	public function testDoRefreshClearsLockEvenOnCacheWriteFailure(): void
+	public function test_do_refresh_clears_lock_even_on_cache_write_failure(): void
 	{
-		$this->registry->addFeed('google', new FakeIpFeed([
+		$this->registry->add_feed('google', new FakeIpFeed([
 			'googlebot' => [
 				'1.2.3.4/32'
 			]
@@ -762,10 +764,10 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertNull($cache->get(OnDemandRefresher::CACHE_KEY_LOCK), 'Lock must be cleared even when cache write fails');
 	}
 
-	public function testWasRefreshInvokedFalseBeforeDoRefresh(): void
+	public function test_was_refresh_invoked_false_before_do_refresh(): void
 	{
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0
 		], $rng);
@@ -779,9 +781,9 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertTrue($refresher->was_refresh_invoked());
 	}
 
-	public function testGetLastResultReturnsNullInitially(): void
+	public function test_get_last_result_returns_null_initially(): void
 	{
-		$refresher = $this->makeRefresher();
+		$refresher = $this->make_refresher();
 		$this->assertNull($refresher->get_last_result());
 
 		$refresher->do_refresh();
@@ -792,7 +794,7 @@ final class OnDemandRefresherTest extends TestCase
 	// ========================================================================
 	// RefreshResult value object
 	// ========================================================================
-	public function testRefreshResultCountsFeeds(): void
+	public function test_refresh_result_counts_feeds(): void
 	{
 		$result = new RefreshResult(success: true, partial: false, bot_count: 5, cidr_count: 100, elapsed_seconds: 1.5, cache_written: true, feed_status: [
 			'feed-a' => [
@@ -821,7 +823,7 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertSame(1, $arr['failed_feed_count']);
 	}
 
-	public function testRefreshResultToArrayShape(): void
+	public function test_refresh_result_to_array_shape(): void
 	{
 		$result = new RefreshResult(success: true, partial: false, bot_count: 1, cidr_count: 1, elapsed_seconds: 0.1, cache_written: true, feed_status: [
 			'x' => [
@@ -848,7 +850,7 @@ final class OnDemandRefresherTest extends TestCase
 	// ========================================================================
 	// RefreshDecision value object
 	// ========================================================================
-	public function testRefreshDecisionSkipFactory(): void
+	public function test_refresh_decision_skip_factory(): void
 	{
 		$d = RefreshDecision::skip('probability');
 		$this->assertFalse($d->should_schedule);
@@ -857,7 +859,7 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertNull($d->staleness_floor);
 	}
 
-	public function testRefreshDecisionScheduleFactory(): void
+	public function test_refresh_decision_schedule_factory(): void
 	{
 		$d = RefreshDecision::schedule('stale', 100000, 21600);
 		$this->assertTrue($d->should_schedule);
@@ -866,7 +868,7 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertSame(21600, $d->staleness_floor);
 	}
 
-	public function testRefreshDecisionStringable(): void
+	public function test_refresh_decision_stringable(): void
 	{
 		$skip = RefreshDecision::skip('probability');
 		$this->assertStringContainsString('skip', (string) $skip);
@@ -877,7 +879,7 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertStringContainsString('stale', (string) $schedule);
 	}
 
-	public function testRefreshDecisionScheduleWithNullCacheAge(): void
+	public function test_refresh_decision_schedule_with_null_cache_age(): void
 	{
 		// cold_start case: cache was absent, no age to report.
 		$d = RefreshDecision::schedule('cold_start', null, 21600);
@@ -889,12 +891,12 @@ final class OnDemandRefresherTest extends TestCase
 	// ========================================================================
 	// End-to-end scenarios
 	// ========================================================================
-	public function testEndToEndFirstRunFetchesAndPopulates(): void
+	public function test_end_to_end_first_run_fetches_and_populates(): void
 	{
 		// Simulates: fresh install, no cache anywhere.
 		// First 999 requests → skip (probability).
 		// 1000th request → schedule → do_refresh → cache populated.
-		$this->registry->addFeed('google', new FakeIpFeed([
+		$this->registry->add_feed('google', new FakeIpFeed([
 			'googlebot' => [
 				'1.2.3.4/32'
 			]
@@ -904,7 +906,7 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertNull($this->cache->get(OnDemandRefresher::CACHE_KEY_MERGED));
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 0
 		], $rng);
@@ -924,11 +926,11 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertSame($this->current_time, $payload['fetched']);
 	}
 
-	public function testEndToEndSteadyStateSkipsUntilStale(): void
+	public function test_end_to_end_steady_state_skips_until_stale(): void
 	{
 		// Simulates: cache was just refreshed. Six hours later, it becomes
 		// eligible for refresh. After that, it gets refreshed.
-		$this->registry->addFeed('google', new FakeIpFeed([
+		$this->registry->add_feed('google', new FakeIpFeed([
 			'googlebot' => [
 				'1.2.3.4/32'
 			]
@@ -945,7 +947,7 @@ final class OnDemandRefresherTest extends TestCase
 		], 86400);
 
 		$rng = fn (int $min, int $max): int => 1;
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 1000,
 			'min_age_seconds' => 21600
 		], $rng);
@@ -974,7 +976,7 @@ final class OnDemandRefresherTest extends TestCase
 		$this->assertSame('fresh', $d->reason);
 	}
 
-	public function testEndToEndProbabilityGateDistributesCorrectly(): void
+	public function test_end_to_end_probability_gate_distributes_correctly(): void
 	{
 		// Pre-populate cache as "very stale" so the staleness gate passes
 		// on the first firing of the probability gate.
@@ -987,7 +989,7 @@ final class OnDemandRefresherTest extends TestCase
 			'fetched' => $this->current_time - (7 * 3600) // 7 hours old
 		], 86400);
 
-		$this->registry->addFeed('google', new FakeIpFeed([
+		$this->registry->add_feed('google', new FakeIpFeed([
 			'googlebot' => [
 				'1.2.3.4/32'
 			]
@@ -995,18 +997,20 @@ final class OnDemandRefresherTest extends TestCase
 
 		// RNG fires on every 10th call.
 		$call_count = 0;
-		$rng = function (int $min, int $max) use (&$call_count): int {
+		$rng = function (int $min, int $max) use (&$call_count): int
+		{
 			$call_count ++;
 			return ($call_count % 10 === 5) ? 1 : $max;
 		};
 
-		$refresher = $this->makeRefresher([
+		$refresher = $this->make_refresher([
 			'probability_denominator' => 10,
 			'min_age_seconds' => 21600
 		], $rng);
 
 		// Calls 1-4: probability gate fails (RNG returns max).
-		for ($i = 1; $i <= 4; $i ++) {
+		for ($i = 1; $i <= 4; $i ++)
+		{
 			$d = $refresher->maybe_refresh();
 			$this->assertFalse($d->should_schedule, "Call {$i} should skip");
 			$this->assertSame('probability', $d->reason);
@@ -1021,7 +1025,8 @@ final class OnDemandRefresherTest extends TestCase
 		$refresher->do_refresh();
 
 		// Calls 6-14: probability gate fails again.
-		for ($i = 6; $i <= 14; $i ++) {
+		for ($i = 6; $i <= 14; $i ++)
+		{
 			$d = $refresher->maybe_refresh();
 			$this->assertFalse($d->should_schedule, "Call {$i} should skip");
 			$this->assertSame('probability', $d->reason);
@@ -1055,10 +1060,8 @@ class InMemoryCache implements CacheInterface
 	private $clock;
 
 	/**
-	 *
-	 * @param
-	 *        	(callable(): int)|null $clock Override time() for tests.
-	 *        	Defaults to PHP's time() in production.
+	 * @param (callable(): int)|null $clock Override time() for tests.
+	 *        Defaults to PHP's time() in production.
 	 */
 	public function __construct(?callable $clock = null)
 	{
@@ -1067,12 +1070,14 @@ class InMemoryCache implements CacheInterface
 
 	public function get(string $key): mixed
 	{
-		if (! isset($this->store[$key])) {
+		if (! isset($this->store[$key]))
+		{
 			return null;
 		}
 		$entry = $this->store[$key];
 		$now = ($this->clock)();
-		if ($entry['expires'] < $now) {
+		if ($entry['expires'] < $now)
+		{
 			unset($this->store[$key]);
 			return null;
 		}
@@ -1144,7 +1149,7 @@ final class FakeFeedProvider implements FeedProviderInterface
 	/** @var array<string, IpFeedInterface> */
 	private array $test_feeds = [];
 
-	public function addFeed(string $name, IpFeedInterface $feed): void
+	public function add_feed(string $name, IpFeedInterface $feed): void
 	{
 		$this->test_feeds[$name] = $feed;
 	}
@@ -1176,13 +1181,13 @@ final class FakeCloudProvider extends CloudIpRangeProvider
 	 * (then clear).
 	 * Lets tests simulate transient cloud API failures.
 	 */
-	public ?\Throwable $throwOnNext = null;
+	public ?\Throwable $throw_on_next = null;
 
 	/**
 	 * If non-null, every call to ranges() throws this exception.
 	 * Lets tests simulate sustained cloud API failures.
 	 */
-	public ?\Throwable $alwaysThrow = null;
+	public ?\Throwable $always_throw = null;
 
 	public function __construct()
 	{
@@ -1190,23 +1195,23 @@ final class FakeCloudProvider extends CloudIpRangeProvider
 	}
 
 	/**
-	 *
-	 * @param
-	 *        	array<string, string[]> $ranges provider => CIDRs
+	 * @param list<string> $ranges CIDRs for the given provider.
 	 */
-	public function setRanges(string $provider, array $ranges): void
+	public function set_ranges(string $provider, array $ranges): void
 	{
 		$this->ranges[$provider] = $ranges;
 	}
 
 	public function ranges(string $provider, ?string $tag = null): array
 	{
-		if ($this->alwaysThrow !== null) {
-			throw $this->alwaysThrow;
+		if ($this->always_throw !== null)
+		{
+			throw $this->always_throw;
 		}
-		if ($this->throwOnNext !== null) {
-			$e = $this->throwOnNext;
-			$this->throwOnNext = null;
+		if ($this->throw_on_next !== null)
+		{
+			$e = $this->throw_on_next;
+			$this->throw_on_next = null;
 			throw $e;
 		}
 		return $this->ranges[$provider] ?? [];
@@ -1222,19 +1227,19 @@ final class FakeIpFeed implements IpFeedInterface
 {
 
 	/**
-	 *
-	 * @param
-	 *        	array<string, string[]> $data
+	 * @param array<string, list<string>> $data
 	 */
 	public function __construct(private array $data = [], private ?\Throwable $throws = null, private float $sleep_seconds = 0.0)
 	{}
 
 	public function fetch(): array
 	{
-		if ($this->sleep_seconds > 0) {
+		if ($this->sleep_seconds > 0)
+		{
 			usleep((int) ($this->sleep_seconds * 1_000_000));
 		}
-		if ($this->throws !== null) {
+		if ($this->throws !== null)
+		{
 			throw $this->throws;
 		}
 		return $this->data;
@@ -1265,7 +1270,8 @@ final class ThrowingCache implements CacheInterface
 
 	public function get(string $key): mixed
 	{
-		if ($this->fail_on === 'get') {
+		if ($this->fail_on === 'get')
+		{
 			throw new \RuntimeException("cache get failed for {$key}");
 		}
 		return null;
@@ -1273,7 +1279,8 @@ final class ThrowingCache implements CacheInterface
 
 	public function set(string $key, mixed $value, int $ttl): bool
 	{
-		if ($this->fail_on === 'set') {
+		if ($this->fail_on === 'set')
+		{
 			throw new \RuntimeException("cache set failed for {$key}");
 		}
 		return true;
@@ -1281,7 +1288,8 @@ final class ThrowingCache implements CacheInterface
 
 	public function delete(string $key): bool
 	{
-		if ($this->fail_on === 'delete') {
+		if ($this->fail_on === 'delete')
+		{
 			throw new \RuntimeException("cache delete failed for {$key}");
 		}
 		return true;
@@ -1289,7 +1297,8 @@ final class ThrowingCache implements CacheInterface
 
 	public function increment_counter(string $key, int $window): int
 	{
-		if ($this->fail_on === 'increment_counter') {
+		if ($this->fail_on === 'increment_counter')
+		{
 			throw new \RuntimeException("cache increment failed for {$key}");
 		}
 		return 1;
@@ -1297,7 +1306,8 @@ final class ThrowingCache implements CacheInterface
 
 	public function get_counter(string $key): int
 	{
-		if ($this->fail_on === 'get_counter') {
+		if ($this->fail_on === 'get_counter')
+		{
 			throw new \RuntimeException("cache get_counter failed for {$key}");
 		}
 		return 0;
@@ -1305,7 +1315,8 @@ final class ThrowingCache implements CacheInterface
 
 	public function get_set(string $key): array
 	{
-		if ($this->fail_on === 'get_set') {
+		if ($this->fail_on === 'get_set')
+		{
 			throw new \RuntimeException("cache get_set failed for {$key}");
 		}
 		return [];
@@ -1313,7 +1324,8 @@ final class ThrowingCache implements CacheInterface
 
 	public function add_to_set(string $key, string $value, int $ttl): bool
 	{
-		if ($this->fail_on === 'add_to_set') {
+		if ($this->fail_on === 'add_to_set')
+		{
 			throw new \RuntimeException("cache add_to_set failed for {$key}");
 		}
 		return true;
@@ -1337,7 +1349,8 @@ final class SelectiveThrowingCache extends InMemoryCache
 
 	public function set(string $key, mixed $value, int $ttl): bool
 	{
-		if ($key === $this->throw_on_key) {
+		if ($key === $this->throw_on_key)
+		{
 			throw new \RuntimeException("cache set failed for {$key}");
 		}
 		return parent::set($key, $value, $ttl);

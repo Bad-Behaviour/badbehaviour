@@ -1,6 +1,8 @@
 <?php
 // tests/Unit/Util/SafeModeTest.php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Util;
 
 use BadBehaviour\Configuration;
@@ -42,8 +44,10 @@ class SafeModeTest extends TestCase
 		];
 
 		$unexpected = [];
-		foreach (array_keys($overrides) as $key) {
-			if (! in_array($key, $allowed, true)) {
+		foreach (array_keys($overrides) as $key)
+		{
+			if (! in_array($key, $allowed, true))
+			{
 				$unexpected[] = $key;
 			}
 		}
@@ -77,7 +81,8 @@ class SafeModeTest extends TestCase
 			'custom_rules' // empty array (also default empty, but explicit)
 		];
 
-		foreach ($expected as $key) {
+		foreach ($expected as $key)
+		{
 			$this->assertArrayHasKey($key, $overrides, "overrides() must contain '$key'");
 		}
 	}
@@ -118,8 +123,10 @@ class SafeModeTest extends TestCase
 		];
 
 		$unexpected = [];
-		foreach (array_keys($overrides) as $key) {
-			if (! in_array($key, $allowed, true)) {
+		foreach (array_keys($overrides) as $key)
+		{
+			if (! in_array($key, $allowed, true))
+			{
 				$unexpected[] = $key;
 			}
 		}
@@ -139,7 +146,8 @@ class SafeModeTest extends TestCase
 		$defaults = Configuration::get_defaults();
 
 		// Every default key must be present in settings()
-		foreach (array_keys($defaults) as $key) {
+		foreach (array_keys($defaults) as $key)
+		{
 			$this->assertArrayHasKey($key, $settings, "settings() must include default key '$key'");
 		}
 
@@ -310,7 +318,8 @@ class SafeModeTest extends TestCase
 		$overrides = SafeMode::overrides();
 		$forbidden = SafeMode::forbidden_flat_keys();
 
-		foreach ($forbidden as $flat_key) {
+		foreach ($forbidden as $flat_key)
+		{
 			$this->assertArrayNotHasKey($flat_key, $overrides, "overrides() must not contain forbidden flat key '$flat_key'. " . 'Use nested form (e.g., dns_verification.enabled) instead.');
 		}
 	}
@@ -452,10 +461,12 @@ class SafeModeTest extends TestCase
 			]
 		];
 
-		foreach ($required as $key => $expected_subkeys) {
+		foreach ($required as $key => $expected_subkeys)
+		{
 			$this->assertArrayHasKey($key, $overrides, "SafeMode must explicitly list '$key' even if it matches defaults. " . "Removing it removes safety documentation and future-proofing.");
 
-			foreach ($expected_subkeys as $sub_key => $expected_value) {
+			foreach ($expected_subkeys as $sub_key => $expected_value)
+			{
 				$this->assertArrayHasKey($sub_key, $overrides[$key], "SafeMode['$key'] must contain '$sub_key'");
 				$this->assertSame($expected_value, $overrides[$key][$sub_key], "SafeMode['$key']['$sub_key'] must be " . var_export($expected_value, true));
 			}

@@ -1,6 +1,8 @@
 <?php
 // src/Feeds/FeedRegistry.php
 
+declare(strict_types=1);
+
 namespace BadBehaviour\Feeds;
 
 use BadBehaviour\Core\Interfaces\CacheInterface;
@@ -12,6 +14,7 @@ use BadBehaviour\Feeds\Adapters\AppleJsonFeed;
 use BadBehaviour\Feeds\Adapters\PlainTextFeed;
 use BadBehaviour\Feeds\Adapters\GenericJsonFeed;
 use BadBehaviour\Feeds\CachedFeedDecorator;
+use BadBehaviour\Util\Log;
 
 class FeedRegistry implements FeedProviderInterface
 {
@@ -90,16 +93,24 @@ class FeedRegistry implements FeedProviderInterface
 		$start = microtime(true);
 		$max_total = 10.0;
 
-		foreach ($this->feeds as $name => $feed) {
-			if (microtime(true) - $start > $max_total) break;
+		foreach ($this->feeds as $name => $feed)
+		{
+			if (microtime(true) - $start > $max_total)
+			{
+				break;
+			}
 
-			try {
+			try
+			{
 				$data = $feed->fetch();
-				foreach ($data as $bot_id => $cidrs) {
+				foreach ($data as $bot_id => $cidrs)
+				{
 					$merged[$bot_id] = array_merge($merged[$bot_id] ?? [], $cidrs);
 				}
-			} catch (\Throwable $e) {
-				error_log("[BadBehaviour] Feed $name failed: " . $e->getMessage());
+			}
+			catch (\Throwable $e)
+			{
+				Log::write("[BadBehaviour] Feed $name failed: " . $e->getMessage());
 			}
 		}
 
@@ -121,10 +132,14 @@ class FeedRegistry implements FeedProviderInterface
 		return $this->feeds;
 	}
 
+	/**
+	 * @return array<string, array{source: string, bots: list<string>}>
+	 */
 	public function get_feed_status(): array
 	{
 		$status = [];
-		foreach ($this->feeds as $name => $feed) {
+		foreach ($this->feeds as $name => $feed)
+		{
 			$status[$name] = [
 				'source' => $feed->get_source_name(),
 				'bots' => $feed->get_bot_ids(),

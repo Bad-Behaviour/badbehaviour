@@ -87,6 +87,8 @@ final class CaBundleLocator
 	 * The miss is cached too so we don't re-probe on every fetch. To
 	 * force a re-probe (e.g., after installing a CA bundle mid-process),
 	 * call reset_cache().
+	 *
+	 * @var non-empty-string|null
 	 */
 	private static ?string $cache = null;
 	private static bool $probed = false;
@@ -104,25 +106,30 @@ final class CaBundleLocator
 	 *     use as `capath`
 	 *
 	 * Callers should distinguish via `is_dir()`.
+	 *
+	 * @return non-empty-string|null
 	 */
 	public static function find(): ?string
 	{
-		if (self::$probed) {
+		if (self::$probed)
+		{
 			return self::$cache;
 		}
 
-		foreach (self::CANDIDATE_PATHS as $path) {
-			if (is_string($path) && $path !== '' && file_exists($path) && is_readable($path)) {
+		foreach (self::CANDIDATE_PATHS as $path)
+		{
+			if (file_exists($path) && is_readable($path))
+			{
 				self::$cache = $path;
 				self::$probed = true;
 				return $path;
 			}
 		}
-
 		// Fallback to PHP's ini setting. This catches custom-compiled
 		// PHP installs that bundle their own CA bundle somewhere unusual.
 		$ini_cafile = ini_get('openssl.cafile');
-		if (is_string($ini_cafile) && $ini_cafile !== '' && file_exists($ini_cafile) && is_readable($ini_cafile)) {
+		if (is_string($ini_cafile) && $ini_cafile !== '' && file_exists($ini_cafile) && is_readable($ini_cafile))
+		{
 			self::$cache = $ini_cafile;
 			self::$probed = true;
 			return $ini_cafile;
@@ -135,7 +142,8 @@ final class CaBundleLocator
 		// support CAPATH (cURL) will use it; stream-context callers
 		// will fall through to "no bundle" path.
 		$ini_capath = ini_get('openssl.capath');
-		if (is_string($ini_capath) && $ini_capath !== '' && is_dir($ini_capath)) {
+		if (is_string($ini_capath) && $ini_capath !== '' && is_dir($ini_capath))
+		{
 			self::$cache = $ini_capath;
 			self::$probed = true;
 			return $ini_capath;

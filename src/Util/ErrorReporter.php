@@ -18,7 +18,7 @@ use BadBehaviour\Core\Interfaces\AdapterInterface;
  *   3. Avoid log flooding — recurring errors on every request would
  *      fill the disk; use one-shot gating for repeated events
  *
- * Use these helpers instead of inline try/catch around error_log() everywhere.
+ * Use these helpers instead of inline try/catch around Log::write() everywhere.
  */
 final class ErrorReporter
 {
@@ -60,8 +60,8 @@ final class ErrorReporter
 	 * Report a non-fatal error.
 	 *
 	 * Prefers the adapter's `log()` method (so logs flow to the host app's
-	 * logging system); falls back to PHP's `error_log()` if no adapter is
-	 * available or it throws.
+	 * logging system); falls back to the shared Log seam (PHP's error_log()
+	 * by default) if no adapter is available or it throws.
 	 *
 	 * @param AdapterInterface|null $adapter
 	 * @param string $message
@@ -75,10 +75,13 @@ final class ErrorReporter
 		string $message,
 		array $context = [],
 		?string $once_tag = null
-		): void {
-			if ($once_tag !== null) {
+		): void
+		{
+			if ($once_tag !== null)
+			{
 				// Layer 1: hard once-per-process gate (caller-supplied tag)
-				if (isset(self::$reported[$once_tag])) {
+				if (isset(self::$reported[$once_tag]))
+				{
 					return;
 				}
 
@@ -89,7 +92,8 @@ final class ErrorReporter
 				// each create their own warning trigger.
 				$now = time();
 				if (isset(self::$last_emitted_at[$once_tag])
-					&& ($now - self::$last_emitted_at[$once_tag]) < self::ONCE_TAG_MIN_INTERVAL) {
+					&& ($now - self::$last_emitted_at[$once_tag]) < self::ONCE_TAG_MIN_INTERVAL)
+					{
 						// Mark as reported anyway so the time check becomes
 						// the sole gate going forward (cheaper than time math
 						// on every call once we've decided to suppress).
@@ -101,11 +105,15 @@ final class ErrorReporter
 					self::$last_emitted_at[$once_tag] = $now;
 			}
 
-			if ($adapter !== null && method_exists($adapter, 'log')) {
-				try {
+			if ($adapter !== null)
+			{
+				try
+				{
 					$adapter->log('error', $message, $context);
 					return;
-				} catch (\Throwable $e) {
+				}
+				catch (\Throwable $e)
+				{
 					// Adapter logger failed — fall through to error_log
 				}
 			}
@@ -126,10 +134,13 @@ final class ErrorReporter
 		string $message,
 		array $context = [],
 		?string $once_tag = null
-		): void {
-			if ($once_tag !== null) {
+		): void
+		{
+			if ($once_tag !== null)
+			{
 				// Layer 1: hard once-per-process gate (caller-supplied tag)
-				if (isset(self::$reported[$once_tag])) {
+				if (isset(self::$reported[$once_tag]))
+				{
 					return;
 				}
 
@@ -137,7 +148,8 @@ final class ErrorReporter
 				// See error() for the rationale.
 				$now = time();
 				if (isset(self::$last_emitted_at[$once_tag])
-					&& ($now - self::$last_emitted_at[$once_tag]) < self::ONCE_TAG_MIN_INTERVAL) {
+					&& ($now - self::$last_emitted_at[$once_tag]) < self::ONCE_TAG_MIN_INTERVAL)
+					{
 						self::$reported[$once_tag] = true;
 						return;
 					}
@@ -146,11 +158,15 @@ final class ErrorReporter
 					self::$last_emitted_at[$once_tag] = $now;
 			}
 
-			if ($adapter !== null && method_exists($adapter, 'log')) {
-				try {
+			if ($adapter !== null)
+			{
+				try
+				{
 					$adapter->log('warning', $message, $context);
 					return;
-				} catch (\Throwable $e) {
+				}
+				catch (\Throwable $e)
+				{
 					// fall through
 				}
 			}
@@ -171,13 +187,15 @@ final class ErrorReporter
 	 */
 	public static function fatal(\Throwable $e, string $component = 'BadBehaviour'): void
 	{
-		if (self::$fatal_logged) {
+		if (self::$fatal_logged)
+		{
 			return;
 		}
 		self::$fatal_logged = true;
 
-		try {
-			error_log(sprintf(
+		try
+		{
+			Log::write(sprintf(
 				'[BadBehaviour FATAL] %s in %s: %s in %s:%d — request allowed as fallback. '
 				. 'Hint: BadBehaviour caught this internally so your app stays online. '
 				. 'Investigate the cause or disable the failing detector.',
@@ -187,7 +205,9 @@ final class ErrorReporter
 				$e->getFile(),
 				$e->getLine()
 			));
-		} catch (\Throwable $e2) {
+		}
+		catch (\Throwable $e2)
+		{
 			// Truly nothing we can do — the logging subsystem itself is broken
 		}
 	}
@@ -203,18 +223,26 @@ final class ErrorReporter
 	}
 
 	/**
-	 * Last-resort logging via PHP's error_log().
+	 * Last-resort logging via the shared logging seam.
+	 *
+	 * @param array<string, mixed> $context
 	 */
 	private static function fallback_log(string $level, string $message, array $context): void
 	{
-		try {
+		try
+		{
 			$json = json_encode($context);
-			error_log("[BadBehaviour] [$level] $message $json");
-		} catch (\Throwable $e) {
+			Log::write("[BadBehaviour] [$level] $message $json");
+		}
+		catch (\Throwable $e)
+		{
 			// Context serialization failed — log without it
-			try {
-				error_log("[BadBehaviour] [$level] $message");
-			} catch (\Throwable $e2) {
+			try
+			{
+				Log::write("[BadBehaviour] [$level] $message");
+			}
+			catch (\Throwable $e2)
+			{
 				// Silent
 			}
 		}

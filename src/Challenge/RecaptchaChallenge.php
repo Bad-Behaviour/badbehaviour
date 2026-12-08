@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BadBehaviour\Challenge;
 
 use BadBehaviour\Configuration;
@@ -18,10 +20,16 @@ class RecaptchaChallenge implements ChallengeInterface
 	public function verify(RequestPackage $package): bool
 	{
 		$response = $_POST['g-recaptcha-response'] ?? $_GET['g-recaptcha-response'] ?? '';
-		if (!$response) return false;
+		if (!$response)
+		{
+			return false;
+		}
 
 		$secret = $this->config->challenge_secret_key;
-		if (!$secret) return false;
+		if (!$secret)
+		{
+			return false;
+		}
 
 		$data = [
 			'secret' => $secret,
@@ -79,18 +87,33 @@ class RecaptchaChallenge implements ChallengeInterface
 HTML;
 	}
 
+	/**
+	 * @param array<string, mixed> $data
+	 * @return array<string, mixed>
+	 */
 	private function http_post(string $url, array $data): array
 	{
 		$ch = curl_init($url);
-		curl_setopt_array($ch, [
-			CURLOPT_RETURNTRANSFER => true,
-			CURLOPT_POST => true,
-			CURLOPT_POSTFIELDS => http_build_query($data),
-			CURLOPT_TIMEOUT => 10,
-			CURLOPT_SSL_VERIFYPEER => true,
-		]);
+		if ($ch === false)
+		{
+			return [];
+		}
+
+		curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+		curl_setopt($ch, CURLOPT_POST, true);
+		curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($data));
+		curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+		curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+
 		$response = curl_exec($ch);
-		curl_close($ch);
-		return json_decode($response, true) ?? [];
+		// curl_close() is a no-op since PHP 8.0 and deprecated in 8.5.
+
+		if (!is_string($response))
+		{
+			return [];
+		}
+
+		$decoded = json_decode($response, true);
+		return is_array($decoded) ? $decoded : [];
 	}
 }

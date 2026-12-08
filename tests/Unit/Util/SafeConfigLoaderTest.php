@@ -1,9 +1,12 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Util;
 
 use BadBehaviour\Adapter\GenericAdapter;
 use BadBehaviour\Core\Interfaces\AdapterInterface;
+use BadBehaviour\Tests\Fixtures\Stubs\CapturingAdapter;
 use BadBehaviour\Util\ErrorReporter;
 use BadBehaviour\Util\SafeConfigLoader;
 use PHPUnit\Framework\TestCase;
@@ -43,13 +46,17 @@ final class SafeConfigLoaderTest extends TestCase
 
 	protected function tearDown(): void
 	{
-		foreach ($this->temp_files as $f) {
-			if (is_file($f)) {
+		foreach ($this->temp_files as $f)
+		{
+			if (is_file($f))
+			{
 				@unlink($f);
 			}
 		}
-		foreach ($this->temp_dirs as $d) {
-			if (is_dir($d)) {
+		foreach ($this->temp_dirs as $d)
+		{
+			if (is_dir($d))
+			{
 				@rmdir($d);
 			}
 		}
@@ -66,17 +73,19 @@ final class SafeConfigLoaderTest extends TestCase
 	 * Create a temp file containing the given PHP source.
 	 * Returns absolute path; auto-cleaned in tearDown.
 	 */
-	private function writeTempPhp(string $contents, ?string $filename = null): string
+	private function write_temp_php(string $contents, ?string $filename = null): string
 	{
 		$dir = sys_get_temp_dir() . '/bb_safe_config_loader_' . bin2hex(random_bytes(4));
-		if (! @mkdir($dir, 0700, true) && ! is_dir($dir)) {
+		if (! @mkdir($dir, 0700, true) && ! is_dir($dir))
+		{
 			$this->fail("Could not create temp dir: {$dir}");
 		}
 		$this->temp_dirs[] = $dir;
 
 		$name = $filename ?? ('cfg_' . bin2hex(random_bytes(4)) . '.php');
 		$path = $dir . '/' . $name;
-		if (file_put_contents($path, $contents) === false) {
+		if (file_put_contents($path, $contents) === false)
+		{
 			$this->fail("Could not write temp file: {$path}");
 		}
 		$this->temp_files[] = $path;
@@ -88,35 +97,17 @@ final class SafeConfigLoaderTest extends TestCase
 	 * Capturing adapter (extends GenericAdapter so it implements
 	 * CacheInterface/AdapterInterface fully).
 	 */
-	private function makeCapturingAdapter(): AdapterInterface
+	private function make_capturing_adapter(): CapturingAdapter
 	{
-		return new class() extends GenericAdapter {
-
-			/** @var array<int, array{level: string, message: string, context: array}> */
-			public array $calls = [];
-
-			public bool $throw_on_log = false;
-
-			public function log(string $level, string $message, array $context = []): void
-			{
-				if ($this->throw_on_log) {
-					throw new \RuntimeException('adapter logger exploded');
-				}
-				$this->calls[] = [
-					'level' => $level,
-					'message' => $message,
-					'context' => $context
-				];
-			}
-		};
+		return new CapturingAdapter();
 	}
 
 	// ====================================================================
 	// load(): success path
 	// ====================================================================
-	public function testLoadReturnsArrayOnSuccess(): void
+	public function test_load_returns_array_on_success(): void
 	{
-		$path = $this->writeTempPhp("<?php\nreturn ['logging' => true, 'verbose' => false];");
+		$path = $this->write_temp_php("<?php\nreturn ['logging' => true, 'verbose' => false];");
 
 		$result = SafeConfigLoader::load($path);
 
@@ -126,16 +117,16 @@ final class SafeConfigLoaderTest extends TestCase
 		], $result, 'load() must return the array verbatim');
 	}
 
-	public function testLoadReturnsEmptyArray(): void
+	public function test_load_returns_empty_array(): void
 	{
-		$path = $this->writeTempPhp("<?php\nreturn [];");
+		$path = $this->write_temp_php("<?php\nreturn [];");
 
 		$result = SafeConfigLoader::load($path);
 
 		$this->assertSame([], $result);
 	}
 
-	public function testLoadReturnsNestedArray(): void
+	public function test_load_returns_nested_array(): void
 	{
 		$expected = [
 			'logging' => true,
@@ -152,17 +143,17 @@ final class SafeConfigLoaderTest extends TestCase
 				]
 			]
 		];
-		$path = $this->writeTempPhp("<?php\nreturn " . var_export($expected, true) . ";");
+		$path = $this->write_temp_php("<?php\nreturn " . var_export($expected, true) . ";");
 
 		$result = SafeConfigLoader::load($path);
 
 		$this->assertSame($expected, $result);
 	}
 
-	public function testLoadAcceptsAdapterAndOnceTag(): void
+	public function test_load_accepts_adapter_and_once_tag(): void
 	{
-		$path = $this->writeTempPhp("<?php\nreturn ['k' => 'v'];");
-		$adapter = $this->makeCapturingAdapter();
+		$path = $this->write_temp_php("<?php\nreturn ['k' => 'v'];");
+		$adapter = $this->make_capturing_adapter();
 
 		$result = SafeConfigLoader::load($path, $adapter, 'my-once-tag');
 
@@ -173,9 +164,9 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertCount(0, $adapter->calls);
 	}
 
-	public function testLoadAcceptsNullAdapterAndNullOnceTag(): void
+	public function test_load_accepts_null_adapter_and_null_once_tag(): void
 	{
-		$path = $this->writeTempPhp("<?php\nreturn [1, 2, 3];");
+		$path = $this->write_temp_php("<?php\nreturn [1, 2, 3];");
 
 		$result = SafeConfigLoader::load($path, null, null);
 
@@ -186,7 +177,7 @@ final class SafeConfigLoaderTest extends TestCase
 		], $result);
 	}
 
-	public function testLoadAcceptsNonArrayKeys(): void
+	public function test_load_accepts_non_array_keys(): void
 	{
 		// BB configs commonly have integer, string, and float values
 		$expected = [
@@ -196,7 +187,7 @@ final class SafeConfigLoaderTest extends TestCase
 			'bool' => true,
 			'null' => null
 		];
-		$path = $this->writeTempPhp("<?php\nreturn " . var_export($expected, true) . ";");
+		$path = $this->write_temp_php("<?php\nreturn " . var_export($expected, true) . ";");
 
 		$this->assertSame($expected, SafeConfigLoader::load($path));
 	}
@@ -204,7 +195,7 @@ final class SafeConfigLoaderTest extends TestCase
 	// ====================================================================
 	// load(): missing file
 	// ====================================================================
-	public function testLoadReturnsNullForMissingFile(): void
+	public function test_load_returns_null_for_missing_file(): void
 	{
 		$path = '/this/path/does/not/exist/' . bin2hex(random_bytes(8)) . '.php';
 
@@ -215,9 +206,9 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertNull($result, 'Missing file must return null');
 	}
 
-	public function testLoadLogsErrorForMissingFile(): void
+	public function test_load_logs_error_for_missing_file(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		$path = '/this/path/does/not/exist/' . bin2hex(random_bytes(8)) . '.php';
 
 		SafeConfigLoader::load($path, $adapter, 'missing-file-tag');
@@ -228,7 +219,7 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertSame($path, $adapter->calls[0]['context']['path']);
 	}
 
-	public function testLoadMissingFileWithoutAdapterDoesNotThrow(): void
+	public function test_load_missing_file_without_adapter_does_not_throw(): void
 	{
 		$path = '/no/such/path/' . bin2hex(random_bytes(8)) . '.php';
 
@@ -240,20 +231,20 @@ final class SafeConfigLoaderTest extends TestCase
 	// ====================================================================
 	// load(): parse error
 	// ====================================================================
-	public function testLoadReturnsNullOnParseError(): void
+	public function test_load_returns_null_on_parse_error(): void
 	{
 		// Genuine syntax error: unclosed array bracket
-		$path = $this->writeTempPhp("<?php\nreturn ['missing' => 1,");
+		$path = $this->write_temp_php("<?php\nreturn ['missing' => 1,");
 
 		$result = SafeConfigLoader::load($path);
 
 		$this->assertNull($result, 'ParseError must result in null');
 	}
 
-	public function testLoadLogsErrorOnParseError(): void
+	public function test_load_logs_error_on_parse_error(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
-		$path = $this->writeTempPhp("<?php\nreturn ['k' => 'v'");
+		$adapter = $this->make_capturing_adapter();
+		$path = $this->write_temp_php("<?php\nreturn ['k' => 'v'");
 
 		SafeConfigLoader::load($path, $adapter, 'parse-error-tag');
 
@@ -266,12 +257,12 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertArrayHasKey('hint', $adapter->calls[0]['context']);
 	}
 
-	public function testLoadLogsParseErrorLineNumber(): void
+	public function test_load_logs_parse_error_line_number(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		// Multiline file with syntax error on line 3
 		$contents = "<?php\n// line 2\nreturn 'no semicolon'\n";
-		$path = $this->writeTempPhp($contents);
+		$path = $this->write_temp_php($contents);
 
 		SafeConfigLoader::load($path, $adapter, 'parse-line-tag');
 
@@ -280,11 +271,11 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertGreaterThan(0, $adapter->calls[0]['context']['line']);
 	}
 
-	public function testLoadParseErrorIsRecoverable(): void
+	public function test_load_parse_error_is_recoverable(): void
 	{
 		// After a parse error, a second valid load must still succeed
-		$bad = $this->writeTempPhp("<?php\nreturn ['broken' =>", 'bad.php');
-		$good = $this->writeTempPhp("<?php\nreturn ['good' => true];", 'good.php');
+		$bad = $this->write_temp_php("<?php\nreturn ['broken' =>", 'bad.php');
+		$good = $this->write_temp_php("<?php\nreturn ['good' => true];", 'good.php');
 
 		$this->assertNull(SafeConfigLoader::load($bad));
 		$this->assertSame([
@@ -295,37 +286,40 @@ final class SafeConfigLoaderTest extends TestCase
 	// ====================================================================
 	// load(): exception during require
 	// ====================================================================
-	public function testLoadReturnsNullOnRuntimeExceptionInConfig(): void
+	public function test_load_returns_null_on_runtime_exception_in_config(): void
 	{
 		// File that throws a RuntimeException during require
 		$contents = <<<'PHP'
 		<?php
 		throw new \RuntimeException('misconfigured');
 		PHP;
-		$path = $this->writeTempPhp($contents);
+		$path = $this->write_temp_php($contents);
 
 		$result = SafeConfigLoader::load($path);
 
 		$this->assertNull($result);
 	}
 
-	public function testLoadReturnsNullOnAnyThrowableInConfig(): void
+	public function test_load_returns_null_on_any_throwable_in_config(): void
 	{
 		// Throwing a non-RuntimeException (e.g., TypeError, LogicException)
 		$contents = <<<'PHP'
 		<?php
-		if (true) throw new \LogicException('logic-boom');
+		if (true)
+		{
+			throw new \LogicException('logic-boom');
+		}
 		PHP;
-		$path = $this->writeTempPhp($contents);
+		$path = $this->write_temp_php($contents);
 
 		$this->assertNull(SafeConfigLoader::load($path));
 	}
 
-	public function testLoadLogsErrorOnRuntimeException(): void
+	public function test_load_logs_error_on_runtime_exception(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		$contents = "<?php\nthrow new \\RuntimeException('boom');";
-		$path = $this->writeTempPhp($contents);
+		$path = $this->write_temp_php($contents);
 
 		SafeConfigLoader::load($path, $adapter, 'runtime-tag');
 
@@ -337,11 +331,11 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertSame(\RuntimeException::class, $adapter->calls[0]['context']['exception_class']);
 	}
 
-	public function testLoadLogsErrorOnUnexpectedThrowable(): void
+	public function test_load_logs_error_on_unexpected_throwable(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		$contents = "<?php\nthrow new \\TypeError('type-boom');";
-		$path = $this->writeTempPhp($contents);
+		$path = $this->write_temp_php($contents);
 
 		SafeConfigLoader::load($path, $adapter, 'unexpected-tag');
 
@@ -349,11 +343,11 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertSame(\TypeError::class, $adapter->calls[0]['context']['exception_class']);
 	}
 
-	public function testLoadRecoverAfterException(): void
+	public function test_load_recover_after_exception(): void
 	{
 		// After a runtime exception in config, a clean config still loads
-		$bad = $this->writeTempPhp("<?php\nthrow new \\Exception('x');", 'bad.php');
-		$good = $this->writeTempPhp("<?php\nreturn ['recovered' => true];", 'good.php');
+		$bad = $this->write_temp_php("<?php\nthrow new \\Exception('x');", 'bad.php');
+		$good = $this->write_temp_php("<?php\nreturn ['recovered' => true];", 'good.php');
 
 		$this->assertNull(SafeConfigLoader::load($bad));
 		$this->assertSame([
@@ -364,46 +358,46 @@ final class SafeConfigLoaderTest extends TestCase
 	// ====================================================================
 	// load(): non-array return
 	// ====================================================================
-	public function testLoadReturnsNullForScalarReturn(): void
+	public function test_load_returns_null_for_scalar_return(): void
 	{
-		$path = $this->writeTempPhp("<?php\nreturn 'a string';");
+		$path = $this->write_temp_php("<?php\nreturn 'a string';");
 
 		$this->assertNull(SafeConfigLoader::load($path));
 	}
 
-	public function testLoadReturnsNullForIntegerReturn(): void
+	public function test_load_returns_null_for_integer_return(): void
 	{
-		$path = $this->writeTempPhp("<?php\nreturn 42;");
+		$path = $this->write_temp_php("<?php\nreturn 42;");
 
 		$this->assertNull(SafeConfigLoader::load($path));
 	}
 
-	public function testLoadReturnsNullForBooleanReturn(): void
+	public function test_load_returns_null_for_boolean_return(): void
 	{
-		$path = $this->writeTempPhp("<?php\nreturn true;");
+		$path = $this->write_temp_php("<?php\nreturn true;");
 
 		$this->assertNull(SafeConfigLoader::load($path));
 	}
 
-	public function testLoadReturnsNullForNullReturn(): void
+	public function test_load_returns_null_for_null_return(): void
 	{
-		$path = $this->writeTempPhp("<?php\nreturn null;");
+		$path = $this->write_temp_php("<?php\nreturn null;");
 
 		$this->assertNull(SafeConfigLoader::load($path));
 	}
 
-	public function testLoadReturnsNullForObjectReturn(): void
+	public function test_load_returns_null_for_object_return(): void
 	{
 		$contents = "<?php\nreturn new \\stdClass();";
-		$path = $this->writeTempPhp($contents);
+		$path = $this->write_temp_php($contents);
 
 		$this->assertNull(SafeConfigLoader::load($path));
 	}
 
-	public function testLoadLogsErrorForNonArrayReturn(): void
+	public function test_load_logs_error_for_non_array_return(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
-		$path = $this->writeTempPhp("<?php\nreturn 'oops';");
+		$adapter = $this->make_capturing_adapter();
+		$path = $this->write_temp_php("<?php\nreturn 'oops';");
 
 		SafeConfigLoader::load($path, $adapter, 'non-array-tag');
 
@@ -415,10 +409,10 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertArrayHasKey('hint', $adapter->calls[0]['context']);
 	}
 
-	public function testLoadNonArrayLogIncludesActualType(): void
+	public function test_load_non_array_log_includes_actual_type(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
-		$path = $this->writeTempPhp("<?php\nreturn 99;");
+		$adapter = $this->make_capturing_adapter();
+		$path = $this->write_temp_php("<?php\nreturn 99;");
 
 		SafeConfigLoader::load($path, $adapter, 'type-tag');
 
@@ -428,9 +422,9 @@ final class SafeConfigLoaderTest extends TestCase
 	// ====================================================================
 	// load(): adapter resilience
 	// ====================================================================
-	public function testLoadDoesNotCrashWhenAdapterLoggerThrows(): void
+	public function test_load_does_not_crash_when_adapter_logger_throws(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		$adapter->throw_on_log = true;
 
 		// Must fall back to error_log; must NOT propagate the exception
@@ -440,16 +434,16 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertCount(0, $adapter->calls); // adapter logger rejected everything
 	}
 
-	public function testLoadWithoutAdapterDoesNotCrashOnAnyFailure(): void
+	public function test_load_without_adapter_does_not_crash_on_any_failure(): void
 	{
 		// Missing file, no adapter — must not throw, must return null
 		$result = SafeConfigLoader::load('/no/such/path/' . bin2hex(random_bytes(8)) . '.php', null);
 		$this->assertNull($result);
 	}
 
-	public function testLoadParseErrorWithNullAdapterDoesNotCrash(): void
+	public function test_load_parse_error_with_null_adapter_does_not_crash(): void
 	{
-		$path = $this->writeTempPhp("<?php\nreturn [,,");
+		$path = $this->write_temp_php("<?php\nreturn [,,");
 
 		$this->assertNull(SafeConfigLoader::load($path, null));
 	}
@@ -457,10 +451,10 @@ final class SafeConfigLoaderTest extends TestCase
 	// ====================================================================
 	// load(): once-tag dedup
 	// ====================================================================
-	public function testLoadOnceTagSuppressesRepeatedErrors(): void
+	public function test_load_once_tag_suppresses_repeated_errors(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
-		$path = $this->writeTempPhp("<?php\nreturn ['ok' => 1];", 'good.php');
+		$adapter = $this->make_capturing_adapter();
+		$path = $this->write_temp_php("<?php\nreturn ['ok' => 1];", 'good.php');
 		$missing = '/no/such/' . bin2hex(random_bytes(8)) . '.php';
 
 		// First: missing-file call logs
@@ -471,9 +465,9 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertCount(1, $adapter->calls);
 	}
 
-	public function testLoadDifferentOnceTagsAreIndependent(): void
+	public function test_load_different_once_tags_are_independent(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		$missing = '/no/such/' . bin2hex(random_bytes(8)) . '.php';
 
 		SafeConfigLoader::load($missing, $adapter, 'tag-a');
@@ -484,9 +478,9 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertCount(3, $adapter->calls);
 	}
 
-	public function testLoadNullOnceTagIsNotDeduped(): void
+	public function test_load_null_once_tag_is_not_deduped(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		$missing = '/no/such/' . bin2hex(random_bytes(8)) . '.php';
 
 		SafeConfigLoader::load($missing, $adapter, null);
@@ -496,12 +490,12 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertCount(3, $adapter->calls);
 	}
 
-	public function testLoadOnceTagAcrossFailureModes(): void
+	public function test_load_once_tag_across_failure_modes(): void
 	{
 		// Once-tag suppresses across all failure types when same tag reused
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		$missing = '/no/such/' . bin2hex(random_bytes(8)) . '.php';
-		$parse_bad = $this->writeTempPhp("<?php\nreturn [,");
+		$parse_bad = $this->write_temp_php("<?php\nreturn [,");
 
 		SafeConfigLoader::load($missing, $adapter, 'unified-tag');
 		SafeConfigLoader::load($parse_bad, $adapter, 'unified-tag');
@@ -510,11 +504,11 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertCount(1, $adapter->calls);
 	}
 
-	public function testLoadOnceTagDoesNotSuppressSuccess(): void
+	public function test_load_once_tag_does_not_suppress_success(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
-		$path1 = $this->writeTempPhp("<?php\nreturn ['a' => 1];", 'a.php');
-		$path2 = $this->writeTempPhp("<?php\nreturn ['b' => 2];", 'b.php');
+		$adapter = $this->make_capturing_adapter();
+		$path1 = $this->write_temp_php("<?php\nreturn ['a' => 1];", 'a.php');
+		$path2 = $this->write_temp_php("<?php\nreturn ['b' => 2];", 'b.php');
 
 		// Even with the same once-tag, success-path loads do not log anyway,
 		// so multiple successes with one tag yield 0 log calls.
@@ -527,9 +521,9 @@ final class SafeConfigLoaderTest extends TestCase
 	// ====================================================================
 	// load(): context shape (sanity)
 	// ====================================================================
-	public function testLoadMissingFileContextIncludesPath(): void
+	public function test_load_missing_file_context_includes_path(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		$path = '/nope/' . bin2hex(random_bytes(8));
 
 		SafeConfigLoader::load($path, $adapter, 'ctx-tag');
@@ -537,10 +531,10 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertSame($path, $adapter->calls[0]['context']['path']);
 	}
 
-	public function testLoadParseErrorContextIncludesLineAndHint(): void
+	public function test_load_parse_error_context_includes_line_and_hint(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
-		$path = $this->writeTempPhp("<?php\nreturn [,");
+		$adapter = $this->make_capturing_adapter();
+		$path = $this->write_temp_php("<?php\nreturn [,");
 
 		SafeConfigLoader::load($path, $adapter, 'hint-tag');
 
@@ -552,10 +546,10 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertNotEmpty($ctx['hint']);
 	}
 
-	public function testLoadNonArrayContextIncludesHint(): void
+	public function test_load_non_array_context_includes_hint(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
-		$path = $this->writeTempPhp("<?php\nreturn 'x';");
+		$adapter = $this->make_capturing_adapter();
+		$path = $this->write_temp_php("<?php\nreturn 'x';");
 
 		SafeConfigLoader::load($path, $adapter, 'non-array-hint-tag');
 
@@ -567,11 +561,12 @@ final class SafeConfigLoaderTest extends TestCase
 	// ====================================================================
 	// load(): adapter that doesn't implement log()
 	// ====================================================================
-	public function testLoadWithNonLoggingAdapterFallsBack(): void
+	public function test_load_with_non_logging_adapter_falls_back(): void
 	{
 		// Adapter that swallows log calls — verifies SafeConfigLoader doesn't
 		// crash on adapters that don't propagate to a real logger.
-		$adapter = new class() extends GenericAdapter {
+		$adapter = new class() extends GenericAdapter
+		{
 
 			public function log(string $level, string $message, array $context = []): void
 			{
@@ -586,11 +581,11 @@ final class SafeConfigLoaderTest extends TestCase
 	// ====================================================================
 	// find_existing()
 	// ====================================================================
-	public function testFindExistingReturnsFirstExistingPath(): void
+	public function test_find_existing_returns_first_existing_path(): void
 	{
-		$a = $this->writeTempPhp("<?php\nreturn [];", 'a.php');
-		$b = $this->writeTempPhp("<?php\nreturn [];", 'b.php');
-		$c = $this->writeTempPhp("<?php\nreturn [];", 'c.php');
+		$a = $this->write_temp_php("<?php\nreturn [];", 'a.php');
+		$b = $this->write_temp_php("<?php\nreturn [];", 'b.php');
+		$c = $this->write_temp_php("<?php\nreturn [];", 'c.php');
 
 		$this->assertSame($a, SafeConfigLoader::find_existing([
 			$a,
@@ -599,10 +594,10 @@ final class SafeConfigLoaderTest extends TestCase
 		]));
 	}
 
-	public function testFindExistingSkipsMissingFiles(): void
+	public function test_find_existing_skips_missing_files(): void
 	{
 		$missing = '/no/such/' . bin2hex(random_bytes(8)) . '.php';
-		$existing = $this->writeTempPhp("<?php\nreturn [];", 'real.php');
+		$existing = $this->write_temp_php("<?php\nreturn [];", 'real.php');
 		$also_missing = '/no/such/' . bin2hex(random_bytes(8)) . '.php';
 
 		$this->assertSame($existing, SafeConfigLoader::find_existing([
@@ -612,9 +607,9 @@ final class SafeConfigLoaderTest extends TestCase
 		]));
 	}
 
-	public function testFindExistingSkipsNullEntries(): void
+	public function test_find_existing_skips_null_entries(): void
 	{
-		$existing = $this->writeTempPhp("<?php\nreturn [];", 'real.php');
+		$existing = $this->write_temp_php("<?php\nreturn [];", 'real.php');
 
 		$this->assertSame($existing, SafeConfigLoader::find_existing([
 			null,
@@ -623,9 +618,9 @@ final class SafeConfigLoaderTest extends TestCase
 		]));
 	}
 
-	public function testFindExistingSkipsEmptyStrings(): void
+	public function test_find_existing_skips_empty_strings(): void
 	{
-		$existing = $this->writeTempPhp("<?php\nreturn [];", 'real.php');
+		$existing = $this->write_temp_php("<?php\nreturn [];", 'real.php');
 
 		$this->assertSame($existing, SafeConfigLoader::find_existing([
 			'',
@@ -634,7 +629,7 @@ final class SafeConfigLoaderTest extends TestCase
 		]));
 	}
 
-	public function testFindExistingReturnsNullWhenNothingExists(): void
+	public function test_find_existing_returns_null_when_nothing_exists(): void
 	{
 		$this->assertNull(SafeConfigLoader::find_existing([
 			'/no/such/a.php',
@@ -643,12 +638,12 @@ final class SafeConfigLoaderTest extends TestCase
 		]));
 	}
 
-	public function testFindExistingReturnsNullForEmptyArray(): void
+	public function test_find_existing_returns_null_for_empty_array(): void
 	{
 		$this->assertNull(SafeConfigLoader::find_existing([]));
 	}
 
-	public function testFindExistingReturnsNullForAllNulls(): void
+	public function test_find_existing_returns_null_for_all_nulls(): void
 	{
 		$this->assertNull(SafeConfigLoader::find_existing([
 			null,
@@ -657,10 +652,10 @@ final class SafeConfigLoaderTest extends TestCase
 		]));
 	}
 
-	public function testFindExistingIgnoresNonStringEntriesDefensively(): void
+	public function test_find_existing_ignores_non_string_entries_defensively(): void
 	{
 		// Per the impl: `is_string($path)` check before file_exists()
-		$existing = $this->writeTempPhp("<?php\nreturn [];", 'real.php');
+		$existing = $this->write_temp_php("<?php\nreturn [];", 'real.php');
 
 		// int, bool, array, object are silently skipped
 		$this->assertSame($existing, SafeConfigLoader::find_existing([
@@ -675,10 +670,10 @@ final class SafeConfigLoaderTest extends TestCase
 		]));
 	}
 
-	public function testFindExistingOrderMatters(): void
+	public function test_find_existing_order_matters(): void
 	{
-		$a = $this->writeTempPhp("<?php\nreturn [];", 'a.php');
-		$b = $this->writeTempPhp("<?php\nreturn [];", 'b.php');
+		$a = $this->write_temp_php("<?php\nreturn [];", 'a.php');
+		$b = $this->write_temp_php("<?php\nreturn [];", 'b.php');
 
 		// First in the input array wins
 		$this->assertSame($a, SafeConfigLoader::find_existing([
@@ -691,9 +686,9 @@ final class SafeConfigLoaderTest extends TestCase
 		]));
 	}
 
-	public function testFindExistingReturnsStringType(): void
+	public function test_find_existing_returns_string_type(): void
 	{
-		$existing = $this->writeTempPhp("<?php\nreturn [];", 'real.php');
+		$existing = $this->write_temp_php("<?php\nreturn [];", 'real.php');
 
 		$result = SafeConfigLoader::find_existing([
 			$existing
@@ -702,7 +697,7 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertSame($existing, $result);
 	}
 
-	public function testFindExistingEmptyResultHasTypeNull(): void
+	public function test_find_existing_empty_result_has_type_null(): void
 	{
 		$result = SafeConfigLoader::find_existing([
 			'/no/such.php'
@@ -713,13 +708,13 @@ final class SafeConfigLoaderTest extends TestCase
 	// ====================================================================
 	// Class shape / invariants
 	// ====================================================================
-	public function testClassIsFinal(): void
+	public function test_class_is_final(): void
 	{
 		$r = new ReflectionClass(SafeConfigLoader::class);
 		$this->assertTrue($r->isFinal());
 	}
 
-	public function testClassHasPrivateConstructor(): void
+	public function test_class_has_private_constructor(): void
 	{
 		$r = new ReflectionClass(SafeConfigLoader::class);
 		$c = $r->getConstructor();
@@ -727,30 +722,31 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertTrue($c->isPrivate());
 	}
 
-	public function testPublicApiSurface(): void
+	public function test_public_api_surface(): void
 	{
 		$r = new ReflectionClass(SafeConfigLoader::class);
-		$publicMethods = array_map(fn (\ReflectionMethod $m) => $m->getName(), $r->getMethods(\ReflectionMethod::IS_PUBLIC));
+		$public_methods = array_map(fn (\ReflectionMethod $m) => $m->getName(), $r->getMethods(\ReflectionMethod::IS_PUBLIC));
 
 		$expected = [
 			'load',
 			'find_existing'
 		];
 		sort($expected);
-		sort($publicMethods);
+		sort($public_methods);
 
-		$this->assertSame($expected, $publicMethods);
+		$this->assertSame($expected, $public_methods);
 	}
 
-	public function testAllPublicMethodsAreStatic(): void
+	public function test_all_public_methods_are_static(): void
 	{
 		$r = new ReflectionClass(SafeConfigLoader::class);
-		foreach ($r->getMethods(\ReflectionMethod::IS_PUBLIC) as $m) {
+		foreach ($r->getMethods(\ReflectionMethod::IS_PUBLIC) as $m)
+		{
 			$this->assertTrue($m->isStatic(), "{$m->getName()} must be static");
 		}
 	}
 
-	public function testCannotInstantiate(): void
+	public function test_cannot_instantiate(): void
 	{
 		$this->expectException(\Throwable::class);
 		(new ReflectionClass(SafeConfigLoader::class))->newInstance();
@@ -759,11 +755,11 @@ final class SafeConfigLoaderTest extends TestCase
 	// ====================================================================
 	// Integration with ErrorReporter
 	// ====================================================================
-	public function testLoadUsesErrorReporterNotDirectErrorLog(): void
+	public function test_load_uses_error_reporter_not_direct_error_log(): void
 	{
 		// Adapter should receive the log call, not PHP's error_log.
 		// Verified by adapter capturing the call.
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		$missing = '/no/such/' . bin2hex(random_bytes(8)) . '.php';
 
 		SafeConfigLoader::load($missing, $adapter, 'integration-tag');
@@ -771,24 +767,26 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertCount(1, $adapter->calls);
 	}
 
-	public function testLoadManyErrorsWithOnceTagLogsOne(): void
+	public function test_load_many_errors_with_once_tag_logs_one(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		$missing = '/no/such/' . bin2hex(random_bytes(8)) . '.php';
 
-		for ($i = 0; $i < 100; $i ++) {
+		for ($i = 0; $i < 100; $i ++)
+		{
 			SafeConfigLoader::load($missing, $adapter, 'flood-tag');
 		}
 
 		$this->assertCount(1, $adapter->calls);
 	}
 
-	public function testLoadManyErrorsWithoutOnceTagLogsAll(): void
+	public function test_load_many_errors_without_once_tag_logs_all(): void
 	{
-		$adapter = $this->makeCapturingAdapter();
+		$adapter = $this->make_capturing_adapter();
 		$missing = '/no/such/' . bin2hex(random_bytes(8)) . '.php';
 
-		for ($i = 0; $i < 5; $i ++) {
+		for ($i = 0; $i < 5; $i ++)
+		{
 			SafeConfigLoader::load($missing, $adapter, null);
 		}
 
@@ -798,11 +796,11 @@ final class SafeConfigLoaderTest extends TestCase
 	// ====================================================================
 	// load(): @-suppression of ParseError (the load() uses @require)
 	// ====================================================================
-	public function testLoadParseErrorDoesNotEmitPhpWarning(): void
+	public function test_load_parse_error_does_not_emit_php_warning(): void
 	{
 		// Even with a syntax-error file, load() must not produce
 		// a PHP-level warning or notice. Use PHPUnit's strict mode.
-		$path = $this->writeTempPhp("<?php\nreturn [,,");
+		$path = $this->write_temp_php("<?php\nreturn [,,");
 
 		$result = SafeConfigLoader::load($path);
 
@@ -814,13 +812,13 @@ final class SafeConfigLoaderTest extends TestCase
 	// ====================================================================
 	// Pathological inputs
 	// ====================================================================
-	public function testLoadAcceptsEmptyStringPath(): void
+	public function test_load_accepts_empty_string_path(): void
 	{
 		// file_exists('') === false → returns null, no throw
 		$this->assertNull(SafeConfigLoader::load(''));
 	}
 
-	public function testLoadAcceptsDirectoryAsPath(): void
+	public function test_load_accepts_directory_as_path(): void
 	{
 		$dir = sys_get_temp_dir() . '/bb_dir_' . bin2hex(random_bytes(4));
 		@mkdir($dir, 0700, true);
@@ -833,26 +831,26 @@ final class SafeConfigLoaderTest extends TestCase
 		$this->assertNull($result);
 	}
 
-	public function testLoadAcceptsZeroLengthFile(): void
+	public function test_load_accepts_zero_length_file(): void
 	{
-		$path = $this->writeTempPhp('', 'empty.php');
+		$path = $this->write_temp_php('', 'empty.php');
 
 		// Empty file: require succeeds, returns int(1), is_array fails → null
 		$this->assertNull(SafeConfigLoader::load($path));
 	}
 
-	public function testLoadAcceptsFileWithNoReturnStatement(): void
+	public function test_load_accepts_file_with_no_return_statement(): void
 	{
 		// Valid PHP, no return → require returns int(1)
-		$path = $this->writeTempPhp("<?php\n\$x = 1;", 'no-return.php');
+		$path = $this->write_temp_php("<?php\n\$x = 1;", 'no-return.php');
 
 		$this->assertNull(SafeConfigLoader::load($path));
 	}
 
-	public function testLoadAcceptsFileReturningArrayExpression(): void
+	public function test_load_accepts_file_returning_array_expression(): void
 	{
 		// return without semicolon, e.g. computed array
-		$path = $this->writeTempPhp("<?php\n\$v = 1;\nreturn ['computed' => \$v];", 'computed.php');
+		$path = $this->write_temp_php("<?php\n\$v = 1;\nreturn ['computed' => \$v];", 'computed.php');
 
 		$this->assertSame([
 			'computed' => 1

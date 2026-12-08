@@ -1,6 +1,6 @@
 # Contributing to Bad Behaviour
 
-Thank you for your interest in contributing! Bad Behaviour 3.0 is a modern PHP 8.2+ library and welcomes contributions in many forms: code, documentation, bug reports, feature requests, translations, and testing.
+Thank you for your interest in contributing! Bad Behaviour 3.0 is a modern PHP 8.4+ library and welcomes contributions in many forms: code, documentation, bug reports, feature requests, translations, and testing.
 
 ---
 
@@ -45,10 +45,11 @@ Open a [GitHub Discussion](https://github.com/Bad-Behaviour/badbehaviour/discuss
 
 ### Requirements
 
-- PHP 8.2+
+- PHP 8.4+
 - Composer 2+
 - Extensions: `json`, `mbstring`, `curl`, `gmp` (IPv6 CIDR)
-- PHPUnit 11+
+- PHPUnit 12+
+- PHPStan 2+
 
 ### Clone & Install
 
@@ -61,6 +62,9 @@ composer install
 ### Run Tests
 
 ```bash
+# Static analysis (PHPStan level 8) followed by the full test suite
+composer test
+
 # All tests
 vendor/bin/phpunit
 
@@ -76,25 +80,31 @@ vendor/bin/phpunit --coverage-html build/coverage/html
 
 ### Static Analysis
 
+PHPStan runs at level 8 over `src/` and `tests/` (see `phpstan.neon`):
+
 ```bash
-vendor/bin/phpstan analyse src tests --level=5
+composer static-analysis
 ```
 
 ### Code Style
 
-The project uses PSR-12 with tabs (see `.editorconfig`):
+The project uses its own house style (see `phpcs.xml`) — deliberately
+**not** PSR-12:
 
 ```bash
 # Check
-vendor/bin/phpcs src tests
+composer cs-check
 
 # Auto-fix
-vendor/bin/phpcbf src tests
+composer cs-fix
 ```
 
 Key conventions:
 
 - **Tabs for indentation** (`.editorconfig`)
+- **Allman braces** — the opening brace always sits on a line of its own
+- **snake_case** for functions, methods and variables
+- **CamelCase** for classes, interfaces, traits and enums
 - **LF line endings** (`.gitattributes`)
 - **Strict types** in every file: `declare(strict_types=1);`
 - **Type hints** on all parameters and return values

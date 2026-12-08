@@ -1,5 +1,8 @@
 <?php
 // config/bb_config.php
+
+declare(strict_types=1);
+
 // Single source of truth — no parsing, no ambiguity, full types
 
 return [

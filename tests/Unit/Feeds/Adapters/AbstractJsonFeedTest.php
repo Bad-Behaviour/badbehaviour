@@ -1,10 +1,14 @@
 <?php
 // tests/Unit/Feeds/Adapters/AbstractJsonFeedTest.php
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Feeds\Adapters;
 
 use BadBehaviour\Feeds\Adapters\AbstractJsonFeed;
 use BadBehaviour\Core\Interfaces\CacheInterface;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\MockObject\Stub;
 
 class TestJsonFeed extends AbstractJsonFeed
 {
@@ -36,11 +40,11 @@ class AbstractJsonFeedTest extends TestCase
 
 	private TestJsonFeed $feed;
 
-	private CacheInterface $cache;
+	private CacheInterface&Stub $cache;
 
 	protected function setUp(): void
 	{
-		$this->cache = $this->createMock(CacheInterface::class);
+		$this->cache = $this->createStub(CacheInterface::class);
 		$this->feed = new TestJsonFeed($this->cache);
 	}
 
@@ -48,7 +52,6 @@ class AbstractJsonFeedTest extends TestCase
 	{
 		$reflection = new \ReflectionClass($this->feed);
 		$method = $reflection->getMethod('validate');
-		$method->setAccessible(true);
 
 		$valid = [
 			'prefixes' => [
@@ -72,7 +75,7 @@ class AbstractJsonFeedTest extends TestCase
 
 	public function test_cache_fallback_on_invalid_structure(): void
 	{
-		$staleCache = [
+		$stale_cache = [
 			'data' => [
 				'testbot' => [
 					'1.2.3.4/32'
@@ -81,14 +84,13 @@ class AbstractJsonFeedTest extends TestCase
 			'fetched' => time() - 3600 // 1 hour ago
 		];
 
-		$this->cache->method('get')->willReturn($staleCache);
+		$this->cache->method('get')->willReturn($stale_cache);
 		$this->cache->method('set')->willReturn(true);
 
 		// Mock fetch_fresh to return invalid structure
 		$reflection = new \ReflectionClass($this->feed);
-		$fetchFresh = $reflection->getMethod('fetch_fresh');
-		$fetchFresh->setAccessible(true);
-		$fetchFresh->invoke($this->feed); // Returns invalid
+		$fetch_fresh = $reflection->getMethod('fetch_fresh');
+		$fetch_fresh->invoke($this->feed); // Returns invalid
 
 		$result = $this->feed->fetch();
 

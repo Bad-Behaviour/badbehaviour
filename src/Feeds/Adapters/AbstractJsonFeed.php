@@ -7,6 +7,7 @@ namespace BadBehaviour\Feeds\Adapters;
 use BadBehaviour\Core\Interfaces\CacheInterface;
 use BadBehaviour\Feeds\IpFeedInterface;
 use BadBehaviour\Util\CaBundleLocator;
+use BadBehaviour\Util\Log;
 
 /**
  * Abstract base for JSON-format IP range feeds.
@@ -43,8 +44,13 @@ use BadBehaviour\Util\CaBundleLocator;
  */
 abstract class AbstractJsonFeed implements IpFeedInterface
 {
-	/** @var string Feed URL — set by concrete subclass constructor */
-	protected string $url;
+	/**
+	 * Feed URL — set by concrete subclass constructor.
+	 *
+	 * Multi-feed subclasses (GoogleJsonFeed) leave this empty and fetch
+	 * each URL explicitly via fetch_url().
+	 */
+	protected string $url = '';
 
 	/** @var int HTTP timeout in seconds */
 	protected int $timeout = 3;
@@ -52,8 +58,7 @@ abstract class AbstractJsonFeed implements IpFeedInterface
 	/** @var string[] Top-level JSON keys required for the payload to be considered valid */
 	protected array $expected_keys = [];
 
-	/** @var CacheInterface */
-	protected $cache;
+	protected CacheInterface $cache;
 
 	/** @var int Cache TTL in seconds */
 	protected int $ttl;
@@ -74,7 +79,7 @@ abstract class AbstractJsonFeed implements IpFeedInterface
 	 * Tries fresh cache → fresh fetch → stale cache → empty array.
 	 * Never throws — feed failures are logged and degraded gracefully.
 	 *
-	 * @return array<string, string[]> Bot ID => CIDR list (per bot covered by this feed)
+	 * @return array<string, list<string>> Bot ID => CIDR list (per bot covered by this feed)
 	 */
 	public function fetch(): array
 	{
@@ -82,23 +87,31 @@ abstract class AbstractJsonFeed implements IpFeedInterface
 
 		// 1. Try cache first (even stale)
 		$cached = $this->cache->get($cache_key);
-		if ($cached && isset($cached['data'], $cached['fetched'])) {
+		if (is_array($cached) && isset($cached['data'], $cached['fetched']))
+		{
 			// If fresh, return immediately
-			if (time() - $cached['fetched'] < $this->ttl) {
-				return $cached['data'];
+			if (time() - (int) $cached['fetched'] < $this->ttl)
+			{
+				/** @var array<string, list<string>> $data */
+				$data = $cached['data'];
+				return $data;
 			}
 			// Stale but usable — keep as fallback
 			$fallback = $cached['data'];
-		} else {
+		}
+		else
+		{
 			$fallback = null;
 		}
 
 		// 2. Fetch fresh
 		$fresh = $this->fetch_fresh();
 
-		if ($fresh) {
+		if ($fresh !== null && $fresh !== [])
+		{
 			// Validate structure
-			if ($this->validate($fresh)) {
+			if ($this->validate($fresh))
+			{
 				$this->cache->set($cache_key, [
 					'data' => $fresh,
 					'fetched' => time(),
@@ -107,29 +120,61 @@ abstract class AbstractJsonFeed implements IpFeedInterface
 			}
 
 			// Invalid structure — log and use fallback
-			error_log("[BadBehaviour] Feed {$this->get_source_name()} returned invalid structure");
+			Log::write("[BadBehaviour] Feed {$this->get_source_name()} returned invalid structure");
 		}
 
 		// 3. Graceful degradation: return stale cache
-		if ($fallback) {
-			error_log("[BadBehaviour] Using STALE cache for {$this->get_source_name()}");
+		if (is_array($fallback) && $fallback !== [])
+		{
+			Log::write("[BadBehaviour] Using STALE cache for {$this->get_source_name()}");
 			return $fallback;
 		}
 
 		// 4. No cache, no fresh — return empty (DNS verification will catch real bots)
-		error_log("[BadBehaviour] Feed {$this->get_source_name()} unavailable, no cache");
+		Log::write("[BadBehaviour] Feed {$this->get_source_name()} unavailable, no cache");
 		return [];
 	}
 
 	/**
 	 * Try both fetch tiers in order. Returns null on total failure.
+	 *
+	 * @return array<mixed>|null
 	 */
-	private function fetch_fresh(): ?array
+	protected function fetch_fresh(): ?array
 	{
-		$result = $this->fetch_with_curl();
-		if ($result !== null) return $result;
+		$result = $this->fetch_with_curl($this->url);
+		if ($result !== null)
+		{
+			return $result;
+		}
 
-		return $this->fetch_with_stream_context();
+		return $this->fetch_with_stream_context($this->url);
+	}
+
+	/**
+	 * Fetch and decode a single JSON URL.
+	 *
+	 * Exposed to subclasses so multi-feed adapters (GoogleJsonFeed) can
+	 * pull several endpoints through the same hardened transport.
+	 *
+	 * Returns null on any transport, HTTP or decoding failure.
+	 *
+	 * @return array<mixed>|null
+	 */
+	protected function fetch_url(string $url): ?array
+	{
+		if ($url === '')
+		{
+			return null;
+		}
+
+		$result = $this->fetch_with_curl($url);
+		if ($result !== null)
+		{
+			return $result;
+		}
+
+		return $this->fetch_with_stream_context($url);
 	}
 
 	/**
@@ -142,57 +187,59 @@ abstract class AbstractJsonFeed implements IpFeedInterface
 	 *   - JSON decode failure
 	 *
 	 * Returns the decoded JSON array on success.
+	 *
+	 * @return array<mixed>|null
 	 */
-	private function fetch_with_curl(): ?array
+	protected function fetch_with_curl(string $url): ?array
 	{
-		$ch = curl_init($this->url);
 		$ca_bundle = CaBundleLocator::find();
 
-		$options = [
-			CURLOPT_RETURNTRANSFER => true,
-			CURLOPT_TIMEOUT => $this->timeout,
-			CURLOPT_USERAGENT => 'BadBehaviour/3.0 (+https://github.com/Bad-Behaviour/badbehaviour)',
-		];
-
-		if ($ca_bundle !== null) {
-			$options[CURLOPT_CAINFO] = $ca_bundle;
-			// CAPATH is the directory holding the cert files (Debian-style
-			// /etc/ssl/certs/ with hashed symlinks). When the locator
-			// returned a directory, point CAPATH at it directly; when it
-			// returned a single PEM bundle file, point CAPATH at the parent
-			// directory (some cURL builds fall back to it).
-			if (is_dir($ca_bundle)) {
-				$options[CURLOPT_CAPATH] = $ca_bundle;
-			} else {
-				$options[CURLOPT_CAPATH] = dirname($ca_bundle);
-			}
-			$options[CURLOPT_SSL_VERIFYPEER] = true;
-		} else {
+		if ($ca_bundle === null)
+		{
 			// No CA bundle found — skip cURL, try stream context with
 			// relaxed verification. This path is rare; the locator
 			// covers all common OS install layouts.
 			return null;
 		}
 
-		curl_setopt_array($ch, $options);
-		$response = curl_exec($ch);
-		$http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-		$curl_error = curl_error($ch);
-		curl_close($ch);
+		$ch = curl_init($url);
+		if ($ch === false)
+		{
+			return null;
+		}
 
-		if ($http_code !== 200 || !$response) {
-			error_log("[BadBehaviour] Feed {$this->get_source_name()} cURL failed: "
+		curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+		curl_setopt($ch, CURLOPT_TIMEOUT, $this->timeout);
+		curl_setopt($ch, CURLOPT_USERAGENT, 'BadBehaviour/3.0 (+https://github.com/Bad-Behaviour/badbehaviour)');
+		curl_setopt($ch, CURLOPT_CAINFO, $ca_bundle);
+		// CAPATH is the directory holding the cert files (Debian-style
+		// /etc/ssl/certs/ with hashed symlinks). When the locator
+		// returned a directory, point CAPATH at it directly; when it
+		// returned a single PEM bundle file, point CAPATH at the parent
+		// directory (some cURL builds fall back to it).
+		if (is_dir($ca_bundle))
+		{
+			curl_setopt($ch, CURLOPT_CAPATH, $ca_bundle);
+		}
+		else
+		{
+			$capath = dirname($ca_bundle);
+			curl_setopt($ch, CURLOPT_CAPATH, $capath !== '' ? $capath : '.');
+		}
+		curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+		$response = curl_exec($ch);
+		$http_code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+		$curl_error = curl_error($ch);
+		// curl_close() is a no-op since PHP 8.0 and deprecated in 8.5.
+
+		if ($http_code !== 200 || !is_string($response) || $response === '')
+		{
+			Log::write("[BadBehaviour] Feed {$this->get_source_name()} cURL failed: "
 			. "HTTP {$http_code} " . ($curl_error ?: ''));
 			return null;
 		}
 
-		$data = json_decode($response, true);
-		if (json_last_error() !== JSON_ERROR_NONE || !is_array($data)) {
-			error_log("[BadBehaviour] Feed {$this->get_source_name()} returned invalid JSON");
-			return null;
-		}
-
-		return $data;
+		return $this->decode_json($response);
 	}
 
 	/**
@@ -201,8 +248,10 @@ abstract class AbstractJsonFeed implements IpFeedInterface
 	 * Tries with a properly pinned CA bundle first (via stream context);
 	 * falls back to verify_peer=false with a loud warning if no CA bundle
 	 * is available anywhere. Returns null on network failure.
+	 *
+	 * @return array<mixed>|null
 	 */
-	private function fetch_with_stream_context(): ?array
+	protected function fetch_with_stream_context(string $url): ?array
 	{
 		$ca_bundle = CaBundleLocator::find();
 
@@ -213,27 +262,32 @@ abstract class AbstractJsonFeed implements IpFeedInterface
 			],
 		];
 
-		if ($ca_bundle !== null && !is_dir($ca_bundle)) {
+		if ($ca_bundle !== null && !is_dir($ca_bundle))
+		{
 			// cafile: single PEM bundle.
 			$context_options['ssl'] = [
 				'cafile' => $ca_bundle,
 				'verify_peer' => true,
 				'verify_peer_name' => true,
 			];
-		} elseif ($ca_bundle !== null && is_dir($ca_bundle)) {
+		}
+		elseif ($ca_bundle !== null && is_dir($ca_bundle))
+		{
 			// capath: directory of hashed cert symlinks (Debian-style).
 			$context_options['ssl'] = [
 				'capath' => $ca_bundle,
 				'verify_peer' => true,
 				'verify_peer_name' => true,
 			];
-		} else {
+		}
+		else
+		{
 			// No CA bundle found. Last-resort: disable verification.
 			// Logged loudly so operators know they're shipping unverified
 			// TLS in production — not a security catastrophe for IP range
 			// feeds (the data is public anyway) but worth fixing.
-			error_log("[BadBehaviour WARNING] No CA bundle found, "
-				. "fetching {$this->url} without SSL verification");
+			Log::write("[BadBehaviour WARNING] No CA bundle found, "
+				. "fetching {$url} without SSL verification");
 			$context_options['ssl'] = [
 				'verify_peer' => false,
 				'verify_peer_name' => false,
@@ -241,22 +295,76 @@ abstract class AbstractJsonFeed implements IpFeedInterface
 		}
 
 		$context = stream_context_create($context_options);
-		$response = @file_get_contents($this->url, false, $context);
+		$response = @file_get_contents($url, false, $context);
 
-		if (!$response) {
+		if (!is_string($response) || $response === '')
+		{
 			$last_error = error_get_last();
-			error_log("[BadBehaviour] Feed {$this->get_source_name()} stream context failed"
+			Log::write("[BadBehaviour] Feed {$this->get_source_name()} stream context failed"
 			. (isset($last_error['message']) ? " — {$last_error['message']}" : ''));
 			return null;
 		}
 
-		$data = json_decode($response, true);
-		if (json_last_error() !== JSON_ERROR_NONE || !is_array($data)) {
-			error_log("[BadBehaviour] Feed {$this->get_source_name()} returned invalid JSON");
+		return $this->decode_json($response);
+	}
+
+	/**
+	 * Decode a JSON payload into an array, or null when invalid.
+	 *
+	 * @return array<mixed>|null
+	 */
+	private function decode_json(string $payload): ?array
+	{
+		$data = json_decode($payload, true);
+		if (json_last_error() !== JSON_ERROR_NONE || !is_array($data))
+		{
+			Log::write("[BadBehaviour] Feed {$this->get_source_name()} returned invalid JSON");
 			return null;
 		}
 
 		return $data;
+	}
+
+	/**
+	 * Pull the CIDR strings out of a `prefixes` payload.
+	 *
+	 * The standard shape published by Google, Bing, OpenAI, Anthropic
+	 * and Apple is:
+	 *
+	 *     { "prefixes": [ { "ipv4Prefix": "1.2.3.0/24", "ipv6Prefix": "..." } ] }
+	 *
+	 * Entries that are malformed or missing both keys are skipped.
+	 *
+	 * @param array<mixed> $raw
+	 * @return list<string>
+	 */
+	protected function extract_cidrs(array $raw): array
+	{
+		$cidrs = [];
+
+		$prefixes = $raw['prefixes'] ?? null;
+		if (!is_array($prefixes))
+		{
+			return [];
+		}
+
+		foreach ($prefixes as $entry)
+		{
+			if (!is_array($entry))
+			{
+				continue;
+			}
+			foreach (['ipv4Prefix', 'ipv6Prefix'] as $key)
+			{
+				$value = $entry[$key] ?? null;
+				if (is_string($value) && $value !== '')
+				{
+					$cidrs[] = $value;
+				}
+			}
+		}
+
+		return array_values(array_unique($cidrs));
 	}
 
 	/**
@@ -266,11 +374,15 @@ abstract class AbstractJsonFeed implements IpFeedInterface
 	 * this check ensures each one is present and is an array. Subclasses
 	 * that have non-standard JSON shapes should override this method
 	 * (currently none do — all conform to {prefixes: [...]}).
+	 *
+	 * @param array<mixed> $data
 	 */
 	protected function validate(array $data): bool
 	{
-		foreach ($this->expected_keys as $key) {
-			if (!isset($data[$key]) || !is_array($data[$key])) {
+		foreach ($this->expected_keys as $key)
+		{
+			if (!isset($data[$key]) || !is_array($data[$key]))
+			{
 				return false;
 			}
 		}
@@ -285,7 +397,7 @@ abstract class AbstractJsonFeed implements IpFeedInterface
 	/**
 	 * Bot IDs this feed covers (used for cache partitioning and metrics).
 	 *
-	 * @return string[]
+	 * @return list<string>
 	 */
 	abstract public function get_bot_ids(): array;
 }

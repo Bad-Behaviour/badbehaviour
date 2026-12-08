@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BadBehaviour\Exception;
 
 use BadBehaviour\Core\Result;
@@ -26,7 +28,7 @@ class BlockedException extends \RuntimeException
 		return $this->result->code;
 	}
 
-	public function get_package(): RequestPackage
+	public function get_package(): ?RequestPackage
 	{
 		return $this->result->package;
 	}

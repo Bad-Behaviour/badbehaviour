@@ -1,21 +1,25 @@
 <?php
 // tests/Unit/Feeds/FeedRegistryTest.php
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Feeds;
 
 use BadBehaviour\Feeds\FeedRegistry;
 use BadBehaviour\Core\Interfaces\CacheInterface;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\MockObject\Stub;
 
 class FeedRegistryTest extends TestCase
 {
 
 	private FeedRegistry $registry;
 
-	private CacheInterface $cache;
+	private CacheInterface&Stub $cache;
 
 	protected function setUp(): void
 	{
-		$this->cache = $this->createMock(CacheInterface::class);
+		$this->cache = $this->createStub(CacheInterface::class);
 		$this->registry = new FeedRegistry($this->cache);
 	}
 
@@ -23,7 +27,6 @@ class FeedRegistryTest extends TestCase
 	{
 		$status = $this->registry->get_feed_status();
 
-		$this->assertIsArray($status);
 		$this->assertNotEmpty($status);
 
 		// Check expected feeds
@@ -32,7 +35,8 @@ class FeedRegistryTest extends TestCase
 		$this->assertArrayHasKey('anthropic', $status);
 		$this->assertArrayHasKey('apple', $status);
 
-		foreach ($status as $name => $info) {
+		foreach ($status as $name => $info)
+		{
 			$this->assertArrayHasKey('source', $info);
 			$this->assertArrayHasKey('bots', $info);
 			$this->assertIsArray($info['bots']);

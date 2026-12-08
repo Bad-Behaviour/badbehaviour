@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BadBehaviour\Util;
 
 class UaParser
 {
+	/** @var array<string, list<string>> */
 	private static array $browser_patterns = [
 		'edge'        => ['/Edg\/(\d+(?:\.\d+)*)/i', '/EdgA\/(\d+(?:\.\d+)*)/i', '/EdgiOS\/(\d+(?:\.\d+)*)/i'],
 		'opera'      => ['/OPR\/(\d+(?:\.\d+)*)/i', '/Opera\/(\d+(?:\.\d+)*)/i', '/OPT\/(\d+(?:\.\d+)*)/i'],
@@ -18,6 +21,7 @@ class UaParser
 		'ie'          => ['/MSIE (\d+(?:\.\d+)*)/i', '/Trident\/.*rv:(\d+(?:\.\d+)*)/i'],
 	];
 
+	/** @var array<string, list<string>> */
 	private static array $os_patterns = [
 		'windows'     => ['/Windows NT ([\d.]+)/i'],
 		'macos'       => ['/Mac OS X ([\d_]+)/i', '/macOS ([\d.]+)/i'],
@@ -30,6 +34,7 @@ class UaParser
 		'sunos'       => ['/SunOS/i'],
 	];
 
+	/** @var array<string, list<string>> */
 	private static array $device_patterns = [
 		'bot'         => [
 			'/bot/i', '/crawler/i', '/spider/i', '/scraper/i',
@@ -46,6 +51,7 @@ class UaParser
 		'desktop'     => ['/Windows NT/i', '/Macintosh/i', '/X11/i', '/Linux/i'],
 	];
 
+	/** @var array<string, list<string>> */
 	private static array $engine_patterns = [
 		'blink'       => ['/Chrome/i', '/Chromium/i', '/OPR/i', '/Edg/i', '/Brave/i', '/Vivaldi/i', '/SamsungBrowser/i', '/UCBrowser/i', '/CriOS/i'],
 		'webkit'      => ['/AppleWebKit/i', '/Version\/[\d.]+.*Safari/i'],
@@ -54,6 +60,15 @@ class UaParser
 		'presto'      => ['/Presto/i'],
 	];
 
+	/**
+	 * @return array{
+	 *     browser: array{name: string, version: string|null, major: int|null},
+	 *     os: array{name: string, version: string|null},
+	 *     device: array{type: string, is_mobile: bool, is_tablet: bool, is_bot: bool, is_http_tool: bool},
+	 *     engine: array{name: string},
+	 *     raw: string
+	 * }
+	 */
 	public static function parse(string $ua): array
 	{
 		$result = [
@@ -65,9 +80,12 @@ class UaParser
 		];
 
 		// Browser - check in order (Edge before Chrome, etc.)
-		foreach (self::$browser_patterns as $name => $patterns) {
-			foreach ($patterns as $pattern) {
-				if (preg_match($pattern, $ua, $matches)) {
+		foreach (self::$browser_patterns as $name => $patterns)
+		{
+			foreach ($patterns as $pattern)
+			{
+				if (preg_match($pattern, $ua, $matches))
+				{
 					$version = $matches[1] ?? null;
 					$result['browser'] = [
 						'name'    => self::normalize_browser_name($name),
@@ -80,11 +98,15 @@ class UaParser
 		}
 
 		// OS
-		foreach (self::$os_patterns as $name => $patterns) {
-			foreach ($patterns as $pattern) {
-				if (preg_match($pattern, $ua, $matches)) {
+		foreach (self::$os_patterns as $name => $patterns)
+		{
+			foreach ($patterns as $pattern)
+			{
+				if (preg_match($pattern, $ua, $matches))
+				{
 					$version = $matches[1] ?? null;
-					if ($version !== null) {
+					if ($version !== null)
+					{
 						$version = str_replace('_', '.', $version);
 					}
 					$result['os'] = [
@@ -102,10 +124,14 @@ class UaParser
 		$is_bot = false;
 		$is_http_tool = false;
 
-		foreach (self::$device_patterns as $type => $patterns) {
-			foreach ($patterns as $pattern) {
-				if (preg_match($pattern, $ua)) {
-					switch ($type) {
+		foreach (self::$device_patterns as $type => $patterns)
+		{
+			foreach ($patterns as $pattern)
+			{
+				if (preg_match($pattern, $ua))
+				{
+					switch ($type)
+					{
 						case 'mobile':
 							$is_mobile = true;
 							break;
@@ -123,13 +149,20 @@ class UaParser
 			}
 		}
 
-		if ($is_bot) {
+		if ($is_bot)
+		{
 			$result['device']['type'] = 'bot';
-		} elseif ($is_http_tool) {
+		}
+		elseif ($is_http_tool)
+		{
 			$result['device']['type'] = 'http_tool';
-		} elseif ($is_tablet) {
+		}
+		elseif ($is_tablet)
+		{
 			$result['device']['type'] = 'tablet';
-		} elseif ($is_mobile) {
+		}
+		elseif ($is_mobile)
+		{
 			$result['device']['type'] = 'mobile';
 		}
 
@@ -139,9 +172,12 @@ class UaParser
 		$result['device']['is_http_tool'] = $is_http_tool;
 
 		// Engine - Blink first for Chrome/Edge
-		foreach (self::$engine_patterns as $name => $patterns) {
-			foreach ($patterns as $pattern) {
-				if (preg_match($pattern, $ua)) {
+		foreach (self::$engine_patterns as $name => $patterns)
+		{
+			foreach ($patterns as $pattern)
+			{
+				if (preg_match($pattern, $ua))
+				{
 					$result['engine']['name'] = $name;
 					break 2;
 				}
@@ -212,7 +248,8 @@ class UaParser
 
 	private static function normalize_browser_name(string $name): string
 	{
-		return match($name) {
+		return match($name)
+		{
 			'chrome'      => 'Chrome',
 			'firefox'     => 'Firefox',
 			'safari'      => 'Safari',
@@ -230,7 +267,8 @@ class UaParser
 
 	private static function normalize_os_name(string $name): string
 	{
-		return match($name) {
+		return match($name)
+		{
 			'windows' => 'Windows',
 			'macos'   => 'macOS',
 			'linux'   => 'Linux',
@@ -244,11 +282,16 @@ class UaParser
 		};
 	}
 
+	/**
+	 * @param list<string> $patterns
+	 */
 	public static function matches_bot_registry(string $ua, array $patterns): bool
 	{
 		$ua_lower = strtolower($ua);
-		foreach ($patterns as $pattern) {
-			if (stripos($ua_lower, strtolower($pattern)) !== false) {
+		foreach ($patterns as $pattern)
+		{
+			if (stripos($ua_lower, strtolower($pattern)) !== false)
+			{
 				return true;
 			}
 		}
@@ -267,12 +310,15 @@ class UaParser
 		];
 
 		$browser_patterns = $patterns[$browser] ?? [];
-		if (!is_array($browser_patterns)) {
+		if (!is_array($browser_patterns))
+		{
 			$browser_patterns = [$browser_patterns];
 		}
 
-		foreach ($browser_patterns as $pattern) {
-			if (preg_match($pattern, $ua, $matches)) {
+		foreach ($browser_patterns as $pattern)
+		{
+			if (preg_match($pattern, $ua, $matches))
+			{
 				return $matches[1];
 			}
 		}

@@ -31,6 +31,8 @@ interface RegistryInterface
 	 *
 	 * Returned array shape: ['bot_id' => BotDefinition, ...]
 	 * Order is implementation-defined (typically insertion or alphabetical).
+	 *
+	 * @return array<string, BotDefinition>
 	 */
 	public function all(): array;
 
@@ -50,6 +52,8 @@ interface RegistryInterface
 	 * (case-insensitive). Patterns shorter than 4 chars are ignored.
 	 *
 	 * Returns ['bot_id1', 'bot_id2', ...] (may be empty).
+	 *
+	 * @return list<string>
 	 */
 	public function find_by_ua(string $ua): array;
 
@@ -62,6 +66,8 @@ interface RegistryInterface
 	 * each remaining token against bot pattern substrings.
 	 *
 	 * Returns ['bot_id1', ...] (may be empty).
+	 *
+	 * @return list<string>
 	 */
 	public function find_by_tokens(string $ua): array;
 

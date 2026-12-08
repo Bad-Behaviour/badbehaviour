@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace BadBehaviour\Util;
@@ -29,8 +30,22 @@ final readonly class RetentionResult
 		public string $log_table,
 		public string $limit_by,
 		public ?string $error = null,
-	) {}
+	)
+	{
+	}
 
+	/**
+	 * @return array{
+	 *     success: bool,
+	 *     rows_deleted: int,
+	 *     iterations: int,
+	 *     elapsed_seconds: float,
+	 *     cutoff_computed: int,
+	 *     log_table: string,
+	 *     limit_by: string,
+	 *     error: string|null
+	 * }
+	 */
 	public function to_array(): array
 	{
 		return [

@@ -33,7 +33,8 @@ class AssetScrapingDetector
 	public function detect(RequestPackage $package): ?Result
 	{
 		// Master switch — bail before any side effects when disabled
-		if (!$this->config->enable_asset_scraping_detection) {
+		if (!$this->config->enable_asset_scraping_detection)
+		{
 			return null;
 		}
 
@@ -44,23 +45,28 @@ class AssetScrapingDetector
 		// from "scraper hammering /img1.png, /img2.png, ... directly".
 		// Must run even when the current request is NOT an asset,
 		// otherwise html_requests stays at 0 forever.
-		if ($session_id && !$this->is_asset_request($package->request_uri)) {
-			if ($this->is_html_page($package->request_uri)) {
+		if ($session_id && !$this->is_asset_request($package->request_uri))
+		{
+			if ($this->is_html_page($package->request_uri))
+			{
 				$this->record_html_load($session_id);
 			}
 			return null;
 		}
 
-		if (!$this->is_asset_request($package->request_uri)) {
+		if (!$this->is_asset_request($package->request_uri))
+		{
 			return null;
 		}
 
 		// Signal 1: Asset request without Referer
-		if ($this->is_asset_without_referer($package)) {
+		if ($this->is_asset_without_referer($package))
+		{
 			$key = "bb:asset_no_referer:{$package->ip}";
 			$count = $this->adapter->increment_counter($key, 3600);
 
-			if ($count > $this->config->asset_no_referer_threshold) {
+			if ($count > $this->config->asset_no_referer_threshold)
+			{
 				return Result::block(
 					ResultCode::BLOCKED_BEHAVIORAL,
 					'Asset scraping: requests without Referer',
@@ -71,12 +77,14 @@ class AssetScrapingDetector
 		}
 
 		// Signal 2: Asset-only session (no HTML loads)
-		if ($session_id) {
+		if ($session_id)
+		{
 			$profile = $this->record_asset_request($session_id);
 
 			// > threshold asset requests without ANY HTML page = scraping
 			if ($profile['asset_requests'] > $this->config->asset_only_session_threshold
-				&& $profile['html_requests'] === 0) {
+				&& $profile['html_requests'] === 0)
+				{
 					return Result::block(
 						ResultCode::BLOCKED_BEHAVIORAL,
 						'Asset scraping: no HTML page loads',
@@ -93,7 +101,8 @@ class AssetScrapingDetector
 		$pattern_key = "bb:asset_pattern:{$package->ip}";
 		$pattern_count = $this->adapter->increment_counter($pattern_key, 300);
 
-		if ($pattern_count > $this->config->asset_pattern_threshold) {
+		if ($pattern_count > $this->config->asset_pattern_threshold)
+		{
 			return Result::block(
 				ResultCode::BLOCKED_BEHAVIORAL,
 				'Asset scraping: sequential pattern',
@@ -107,14 +116,14 @@ class AssetScrapingDetector
 
 	private function is_asset_request(string $uri): bool
 	{
-		$path = parse_url($uri, PHP_URL_PATH) ?? '';
+		$path = (string)(parse_url($uri, PHP_URL_PATH) ?? '');
 		$ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
 		return in_array($ext, $this->config->asset_extensions, true);
 	}
 
 	private function is_html_page(string $uri): bool
 	{
-		$path = parse_url($uri, PHP_URL_PATH) ?? '';
+		$path = (string)(parse_url($uri, PHP_URL_PATH) ?? '');
 		$ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
 		// Empty extension or html/php/asp/etc. = page request
 		return $ext === '' || in_array($ext, ['html', 'htm', 'php', 'asp', 'aspx', 'jsp'], true);
@@ -145,6 +154,9 @@ class AssetScrapingDetector
 	/**
 	 * Record an asset request and return the updated profile
 	 * (caller decides whether to block based on the counts).
+	 */
+	/**
+	 * @return array<string, mixed>
 	 */
 	private function record_asset_request(string $session_id): array
 	{

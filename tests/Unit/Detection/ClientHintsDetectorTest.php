@@ -1,5 +1,8 @@
 <?php
 // tests/Unit/Detection/ClientHintsDetectorTest.php
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Detection;
 
 use BadBehaviour\Detection\ClientHintsDetector;
@@ -31,7 +34,7 @@ class ClientHintsDetectorTest extends TestCase
 		], new \BadBehaviour\Adapter\GenericAdapter());
 
 		$detector = new ClientHintsDetector($config);
-		$package = $this->createPackage('Chrome/120');
+		$package = $this->create_package('Chrome/120');
 
 		$this->assertNull($detector->detect($package));
 	}
@@ -39,7 +42,7 @@ class ClientHintsDetectorTest extends TestCase
 	public function test_non_chromium_ua_returns_null(): void
 	{
 		// Firefox doesn't send all client hints reliably
-		$package = $this->createPackage('Firefox/120');
+		$package = $this->create_package('Firefox/120');
 		$package = $package->with_modified([
 			'headers_mixed' => [
 				'User-Agent' => 'Mozilla/5.0 Firefox/120',
@@ -52,7 +55,7 @@ class ClientHintsDetectorTest extends TestCase
 
 	public function test_chrome_89_plus_missing_all_hints_blocked(): void
 	{
-		$package = $this->createPackage('Chrome/120');
+		$package = $this->create_package('Chrome/120');
 		// No Sec-CH-UA headers at all
 
 		$result = $this->detector->detect($package);
@@ -64,7 +67,7 @@ class ClientHintsDetectorTest extends TestCase
 
 	public function test_chrome_89_plus_with_valid_hints_allowed(): void
 	{
-		$package = $this->createPackage('Chrome/120', headers: [
+		$package = $this->create_package('Chrome/120', headers: [
 			'Sec-Ch-Ua' => '"Not A Brand";v="8", "Chromium";v="120", "Google Chrome";v="120"',
 			'Sec-Ch-Ua-Full-Version-List' => '"Not A Brand";v="8.0.0.0", "Chromium";v="120.0.6099.109", "Google Chrome";v="120.0.6099.109"',
 			'Sec-Ch-Ua-Platform' => '"Linux"',
@@ -76,7 +79,7 @@ class ClientHintsDetectorTest extends TestCase
 
 	public function test_brand_mismatch_blocked(): void
 	{
-		$package = $this->createPackage('Chrome/120', headers: [
+		$package = $this->create_package('Chrome/120', headers: [
 			'Sec-Ch-Ua' => '"Not A Brand";v="8", "Chromium";v="120", "Microsoft Edge";v="120"' // Wrong brand
 		]);
 
@@ -89,7 +92,7 @@ class ClientHintsDetectorTest extends TestCase
 
 	public function test_version_mismatch_blocked(): void
 	{
-		$package = $this->createPackage('Chrome/120', headers: [
+		$package = $this->create_package('Chrome/120', headers: [
 			'Sec-Ch-Ua' => '"Not A Brand";v="8", "Chromium";v="120", "Google Chrome";v="100"' // Version mismatch > 2
 		]);
 
@@ -102,7 +105,7 @@ class ClientHintsDetectorTest extends TestCase
 
 	public function test_platform_mismatch_blocked(): void
 	{
-		$package = $this->createPackage('Chrome/120', headers: [
+		$package = $this->create_package('Chrome/120', headers: [
 			'Sec-Ch-Ua' => '"Not A Brand";v="8", "Chromium";v="120", "Google Chrome";v="120"', // ADDED Chromium
 			'Sec-Ch-Ua-Platform' => '"Windows"' // UA says Linux
 		]);
@@ -116,7 +119,7 @@ class ClientHintsDetectorTest extends TestCase
 
 	public function test_mobile_mismatch_blocked(): void
 	{
-		$package = $this->createPackage('Chrome/120', headers: [
+		$package = $this->create_package('Chrome/120', headers: [
 			'Sec-Ch-Ua' => '"Not A Brand";v="8", "Chromium";v="120", "Google Chrome";v="120"', // ADDED Chromium
 			'Sec-Ch-Ua-Mobile' => '?1' // UA says desktop
 		]);
@@ -131,25 +134,28 @@ class ClientHintsDetectorTest extends TestCase
 	public function test_old_chrome_version_skipped(): void
 	{
 		// Chrome 88 - before client hints
-		$package = $this->createPackage('Chrome/88');
+		$package = $this->create_package('Chrome/88');
 
 		$this->assertNull($this->detector->detect($package));
 	}
 
 	public function test_electron_skipped(): void
 	{
-		$package = $this->createPackage('Electron/20.0 Chrome/120');
+		$package = $this->create_package('Electron/20.0 Chrome/120');
 
 		$this->assertNull($this->detector->detect($package));
 	}
 
-	private function createPackage(string $ua, array $headers = []): RequestPackage
+	/**
+	 * @param array<string, string> $headers
+	 */
+	private function create_package(string $ua, array $headers = []): RequestPackage
 	{
-		$defaultHeaders = [
+		$default_headers = [
 			'User-Agent' => "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) {$ua} Safari/537.36",
 			'Accept' => 'text/html'
 		];
 
-		return RequestPackage::create_for_test($defaultHeaders['User-Agent'], '192.0.2.1', 'GET', '/', array_merge($defaultHeaders, $headers));
+		return RequestPackage::create_for_test($default_headers['User-Agent'], '192.0.2.1', 'GET', '/', array_merge($default_headers, $headers));
 	}
 }

@@ -1,6 +1,8 @@
 <?php
 // tests/Performance/PerformanceBenchmarkTest.php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Performance;
 
 use BadBehaviour\Core\BadBehaviour;
@@ -48,7 +50,8 @@ class PerformanceBenchmarkTest extends TestCase
 		$iterations = 5000;
 		$start = microtime(true);
 
-		for ($i = 0; $i < $iterations; $i ++) {
+		for ($i = 0; $i < $iterations; $i ++)
+		{
 			$this->bb->run_test_package(RequestPackage::create_for_test('Mozilla/5.0 Chrome/120', '203.0.113.1', 'GET', '/wp-content/themes/style.css'));
 		}
 
@@ -65,7 +68,8 @@ class PerformanceBenchmarkTest extends TestCase
 		$iterations = 1000;
 		$start = microtime(true);
 
-		for ($i = 0; $i < $iterations; $i ++) {
+		for ($i = 0; $i < $iterations; $i ++)
+		{
 			$this->bb->run_test_package(RequestPackage::create_for_test('', '198.51.100.43', 'GET', '/'));
 		}
 
@@ -82,7 +86,8 @@ class PerformanceBenchmarkTest extends TestCase
 		$iterations = 1000;
 		$start = microtime(true);
 
-		for ($i = 0; $i < $iterations; $i ++) {
+		for ($i = 0; $i < $iterations; $i ++)
+		{
 			$this->bb->run_test_package(RequestPackage::create_for_test('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0', '203.0.113.1', 'GET', '/about'));
 		}
 
@@ -99,7 +104,8 @@ class PerformanceBenchmarkTest extends TestCase
 		$iterations = 1000;
 		$start = microtime(true);
 
-		for ($i = 0; $i < $iterations; $i ++) {
+		for ($i = 0; $i < $iterations; $i ++)
+		{
 			$this->bb->run_test_package(RequestPackage::create_for_test('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', '66.249.66.1', 'GET', '/sitemap.xml'));
 		}
 

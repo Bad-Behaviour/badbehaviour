@@ -1,0 +1,10 @@
+parameters:
+	level: 8
+	paths:
+		- src
+		- tests
+	bootstrapFiles:
+		- tests/bootstrap.php
+	scanFiles:
+		- stubs/mediawiki.php
+	treatPhpDocTypesAsCertain: false

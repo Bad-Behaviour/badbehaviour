@@ -54,6 +54,8 @@
  * informed decisions about whether to deviate from defaults.
  */
 
+declare(strict_types=1);
+
 return [
 
 	// =========================================================================
@@ -1040,5 +1042,65 @@ return [
 			'/static/','/assets/','/media/','/images/','/css/',
 			'/js/','/fonts/','/dist/','/build/','/vendor/',
 		],
+
+		// === Download endpoint exemptions ===
+		//
+		// Sites that serve archives / user uploads through structured
+		// endpoints need to exempt those endpoints from Tier 3b's
+		// sensitive-extension check, otherwise legitimate downloads
+		// trigger false positives.
+		//
+		// Two complementary knobs:
+		//
+		//   safe_download_path_prefixes:
+		//     Static download roots. Path must start with one of these
+		//     (case-insensitive). Use this for archives served directly
+		//     by the web server.
+		//
+		//   safe_download_handler_suffixes + safe_download_handler_query_param:
+		//     Dynamic CMS download handlers. Path must END with one of
+		//     these suffixes (with leading slash), AND the request must
+		//     have the configured query parameter naming the file. Use
+		//     this for downloads routed through application code.
+
+		// === Static download prefixes ===
+		//
+		// Default covers the most common WackoWiki convention (relative
+		// to app root). For subfolder-mounted apps, add the mount prefix:
+		//
+		//   '/file/',                         // app at root (default)
+		//   '/doc/file/',                     // app at /doc/
+		//   '/wiki/file/',                    // app at /wiki/
+		//
+		// Set to [] to disable the static-path exemption entirely.
+		'safe_download_path_prefixes' => [
+			'/file/',
+			'/files/',
+		],
+
+		// === Dynamic CMS download handler suffixes ===
+		//
+		// Default is ['_file'] (WackoWiki's download handler convention).
+		// Override for your CMS:
+		//
+		//   WackoWiki:  '_file'
+		//   WordPress:  'download'
+		//   Drupal:     'system/files'
+		//   Custom CMS: any literal path component
+		//
+		// The path must end with /<suffix> (NOT contain it — substring
+		// matching inside "my_file_backup" is rejected). The handler
+		// exemption only fires when Tier 3b WOULD have blocked the
+		// request — so safe-by-default with minimal surface.
+		//
+		// Set to [] to disable the handler exemption entirely.
+		'safe_download_handler_suffixes' => [
+			'_file',
+		],
+
+		// Query parameter name that identifies the file in handler requests.
+		// Default 'get' covers WackoWiki. Change for CMSes with different
+		// conventions.
+		'safe_download_handler_query_param' => 'get',
 	],
 ];

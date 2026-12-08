@@ -1,21 +1,25 @@
 <?php
 // tests/Unit/Feeds/Adapters/GenericJsonFeedTest.php
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Feeds\Adapters;
 
 use BadBehaviour\Feeds\Adapters\GenericJsonFeed;
 use BadBehaviour\Core\Interfaces\CacheInterface;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\MockObject\Stub;
 
 class GenericJsonFeedTest extends TestCase
 {
 
 	private GenericJsonFeed $feed;
 
-	private CacheInterface $cache;
+	private CacheInterface&Stub $cache;
 
 	protected function setUp(): void
 	{
-		$this->cache = $this->createMock(CacheInterface::class);
+		$this->cache = $this->createStub(CacheInterface::class);
 		$this->feed = new GenericJsonFeed($this->cache, 'perplexity', 'https://perplexity.ai/perplexitybot.json', [
 			'prefixes'
 		]);

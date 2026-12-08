@@ -1,6 +1,8 @@
 <?php
 // tests/Unit/Core/BadBehaviourTest.php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Core;
 
 use BadBehaviour\Adapter\GenericAdapter;
@@ -56,7 +58,6 @@ class BadBehaviourTest extends TestCase
 	{
 		$bb = new BadBehaviour($this->config);
 		$method = new \ReflectionMethod($bb, 'should_skip_static');
-		$method->setAccessible(true);
 
 		$this->assertTrue($method->invoke($bb, '/path/to/file.js'), ".js files must be skipped");
 	}
@@ -65,7 +66,6 @@ class BadBehaviourTest extends TestCase
 	{
 		$bb = new BadBehaviour($this->config);
 		$method = new \ReflectionMethod($bb, 'should_skip_static');
-		$method->setAccessible(true);
 
 		$this->assertTrue($method->invoke($bb, '/style.css'));
 	}
@@ -74,7 +74,6 @@ class BadBehaviourTest extends TestCase
 	{
 		$bb = new BadBehaviour($this->config);
 		$method = new \ReflectionMethod($bb, 'should_skip_static');
-		$method->setAccessible(true);
 
 		$this->assertTrue($method->invoke($bb, '/icon.svg'));
 	}
@@ -83,7 +82,6 @@ class BadBehaviourTest extends TestCase
 	{
 		$bb = new BadBehaviour($this->config);
 		$method = new \ReflectionMethod($bb, 'should_skip_static');
-		$method->setAccessible(true);
 
 		$this->assertTrue($method->invoke($bb, '/image.png'));
 	}
@@ -92,7 +90,6 @@ class BadBehaviourTest extends TestCase
 	{
 		$bb = new BadBehaviour($this->config);
 		$method = new \ReflectionMethod($bb, 'should_skip_static');
-		$method->setAccessible(true);
 
 		$this->assertTrue($method->invoke($bb, '/font.woff'));
 	}
@@ -101,7 +98,6 @@ class BadBehaviourTest extends TestCase
 	{
 		$bb = new BadBehaviour($this->config);
 		$method = new \ReflectionMethod($bb, 'should_skip_static');
-		$method->setAccessible(true);
 
 		$this->assertTrue($method->invoke($bb, '/font.woff2'));
 	}
@@ -110,7 +106,6 @@ class BadBehaviourTest extends TestCase
 	{
 		$bb = new BadBehaviour($this->config);
 		$method = new \ReflectionMethod($bb, 'should_skip_static');
-		$method->setAccessible(true);
 
 		// Real-world: browsers append cache-busters
 		$this->assertTrue($method->invoke($bb, '/style.css?v=12345'), ".css with query string must be skipped");
@@ -121,7 +116,6 @@ class BadBehaviourTest extends TestCase
 	{
 		$bb = new BadBehaviour($this->config);
 		$method = new \ReflectionMethod($bb, 'should_skip_static');
-		$method->setAccessible(true);
 
 		$this->assertTrue($method->invoke($bb, '/static/images/logo.png'), "/static/ path prefix must be skipped");
 		$this->assertTrue($method->invoke($bb, '/assets/css/style.css'), "/assets/ path prefix must be skipped");
@@ -131,7 +125,6 @@ class BadBehaviourTest extends TestCase
 	{
 		$bb = new BadBehaviour($this->config);
 		$method = new \ReflectionMethod($bb, 'should_skip_static');
-		$method->setAccessible(true);
 
 		$this->assertFalse($method->invoke($bb, '/page.html'), ".html must NOT be skipped (needs detection)");
 	}
@@ -140,7 +133,6 @@ class BadBehaviourTest extends TestCase
 	{
 		$bb = new BadBehaviour($this->config);
 		$method = new \ReflectionMethod($bb, 'should_skip_static');
-		$method->setAccessible(true);
 
 		$this->assertFalse($method->invoke($bb, '/index.php'), ".php must NOT be skipped");
 	}
@@ -149,7 +141,6 @@ class BadBehaviourTest extends TestCase
 	{
 		$bb = new BadBehaviour($this->config);
 		$method = new \ReflectionMethod($bb, 'should_skip_static');
-		$method->setAccessible(true);
 
 		$this->assertFalse($method->invoke($bb, '/'), "root path must NOT be skipped");
 	}
@@ -161,7 +152,6 @@ class BadBehaviourTest extends TestCase
 		$empty_config = Configuration::from_array([], $this->adapter);
 		$bb = new BadBehaviour($empty_config);
 		$method = new \ReflectionMethod($bb, 'should_skip_static');
-		$method->setAccessible(true);
 
 		$this->assertTrue($method->invoke($bb, '/style.css'), "static skip must work even with empty config (defaults must apply)");
 	}
@@ -226,7 +216,6 @@ class BadBehaviourTest extends TestCase
 		// fall through to detection (which allows because UA is valid)
 		$result = $bb->run($server);
 
-		$this->assertNotNull($result);
 		$this->assertInstanceOf(Result::class, $result);
 	}
 
@@ -265,7 +254,6 @@ class BadBehaviourTest extends TestCase
 	{
 		$bb = new BadBehaviour($this->config);
 		$method = new \ReflectionMethod($bb, 'log_and_return');
-		$method->setAccessible(true);
 
 		$pkg = RequestPackage::create_for_test(user_agent: 'Mozilla/5.0', uri: '/page');
 		$result = Result::allow($pkg);
@@ -290,7 +278,6 @@ class BadBehaviourTest extends TestCase
 
 		$bb = new BadBehaviour($no_logging_config);
 		$method = new \ReflectionMethod($bb, 'log_and_return');
-		$method->setAccessible(true);
 
 		$pkg = RequestPackage::create_for_test(user_agent: 'Mozilla/5.0', uri: '/page');
 		$result = Result::allow($pkg);
@@ -298,7 +285,7 @@ class BadBehaviourTest extends TestCase
 		// Must not throw — that's the assertion
 		$method->invoke($bb, $pkg, $result);
 
-		$this->assertTrue(true, 'log_and_return completed without throwing');
+		$this->expectNotToPerformAssertions();
 	}
 
 	// =====================================================================
@@ -342,7 +329,8 @@ class BadBehaviourTest extends TestCase
 		$result = $bb->run_test_package($pkg);
 
 		// Raw XSS in URI should be blocked with tier=raw_uri marker
-		if ($result->code->is_blocked()) {
+		if ($result->code->is_blocked())
+		{
 			$this->assertSame(EnforcementAction::ENFORCED, $result->enforcement, 'raw_uri attack must STAY enforced in monitor-only mode');
 			$this->assertSame('raw_uri', $result->metadata['tier'] ?? null, 'metadata[tier] must be raw_uri (the demotion exception marker)');
 		}
@@ -404,7 +392,6 @@ class BadBehaviourTest extends TestCase
 	{
 		$bb = new BadBehaviour($this->config);
 		$method = new \ReflectionMethod($bb, 'is_whitelisted');
-		$method->setAccessible(true);
 
 		$pkg = RequestPackage::create_for_test(user_agent: 'Mozilla/5.0', ip: '198.51.100.1');
 
@@ -417,7 +404,6 @@ class BadBehaviourTest extends TestCase
 		// returns false on any error. Verify this contract.
 		$bb = new BadBehaviour($this->config);
 		$method = new \ReflectionMethod($bb, 'is_whitelisted');
-		$method->setAccessible(true);
 
 		$pkg = RequestPackage::create_for_test(user_agent: 'Mozilla/5.0', ip: '198.51.100.1');
 
@@ -443,15 +429,22 @@ class BadBehaviourTest extends TestCase
 		$result = Result::allow($pkg);
 
 		ob_start();
-		try {
+		try
+		{
 			$bb->handle_result($result);
 			// Should return normally without throwing
-			$this->assertTrue(true);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			$this->fail('handle_result() must not throw on ALLOWED result. ' . 'Got: ' . get_class($e) . ': ' . $e->getMessage());
-		} finally {
+		}
+		finally
+		{
 			ob_end_clean();
 		}
+
+		// Reaching this point means handle_result() returned normally.
+		$this->addToAssertionCount(1);
 	}
 
 	public function test_handle_result_on_monitored_does_not_throw(): void
@@ -463,14 +456,21 @@ class BadBehaviourTest extends TestCase
 		$monitored = Result::monitored_from(Result::block(ResultCode::BLOCKED_MALICIOUS_UA, 'Test monitored', $pkg));
 
 		ob_start();
-		try {
+		try
+		{
 			$bb->handle_result($monitored);
-			$this->assertTrue(true);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			$this->fail('handle_result() must not throw on MONITORED result. ' . 'Got: ' . get_class($e) . ': ' . $e->getMessage());
-		} finally {
+		}
+		finally
+		{
 			ob_end_clean();
 		}
+
+		// Reaching this point means handle_result() returned normally.
+		$this->addToAssertionCount(1);
 	}
 
 	// =====================================================================
@@ -481,7 +481,6 @@ class BadBehaviourTest extends TestCase
 		$bb = new BadBehaviour($this->config);
 		$diag = $bb->diagnostics();
 
-		$this->assertIsArray($diag);
 		$this->assertArrayHasKey('safe_mode', $diag);
 		$this->assertArrayHasKey('monitor_only', $diag);
 		$this->assertArrayHasKey('monitor_only_effective', $diag);
@@ -607,7 +606,7 @@ class BadBehaviourTest extends TestCase
 		$bb = BadBehaviour::with_adapter($this->adapter);
 
 		$this->assertInstanceOf(BadBehaviour::class, $bb);
-		$this->assertSame($this->adapter, $bb->get_registry() !== null ? $this->adapter : $this->adapter, 'adapter must be wired through');
+		$this->assertInstanceOf(\BadBehaviour\Bot\RegistryInterface::class, $bb->get_registry(), 'adapter must be wired through');
 	}
 
 	public function test_with_adapter_with_overrides(): void
@@ -627,9 +626,9 @@ class BadBehaviourTest extends TestCase
 	{
 		$bb = new BadBehaviour($this->config);
 		$prop = new \ReflectionProperty($bb, 'install_done');
-		$prop->setAccessible(true);
 
-		$this->assertFalse($prop->getValue($bb));
+		$before = $prop->getValue($bb);
+		$this->assertFalse($before);
 
 		// Use a longer URI that won't trigger any fast path
 		$server = [
@@ -640,12 +639,13 @@ class BadBehaviourTest extends TestCase
 		];
 		$bb->run($server);
 
-		if (! $prop->getValue($bb)) {
+		$after = $prop->getValue($bb);
+		if ($after === false)
+		{
 			$this->markTestSkipped('install_done not set — likely static skip matched; ' . 'behavior verified by other tests');
-			return;
 		}
 
-		$this->assertTrue($prop->getValue($bb));
+		$this->assertNotSame($before, $after, 'install_done must flip exactly once install_once() has run');
 	}
 
 	public function test_install_once_skipped_when_logging_disabled(): void
@@ -682,7 +682,6 @@ class BadBehaviourTest extends TestCase
 		$bb = new BadBehaviour($config);
 
 		$method = new \ReflectionMethod($bb, 'create_challenge');
-		$method->setAccessible(true);
 
 		$challenge = $method->invoke($bb);
 
@@ -699,7 +698,6 @@ class BadBehaviourTest extends TestCase
 		$bb = new BadBehaviour($config);
 
 		$method = new \ReflectionMethod($bb, 'create_challenge');
-		$method->setAccessible(true);
 
 		$challenge = $method->invoke($bb);
 
@@ -716,7 +714,6 @@ class BadBehaviourTest extends TestCase
 		$bb = new BadBehaviour($config);
 
 		$method = new \ReflectionMethod($bb, 'create_challenge');
-		$method->setAccessible(true);
 
 		$challenge = $method->invoke($bb);
 
@@ -733,7 +730,6 @@ class BadBehaviourTest extends TestCase
 		$bb = new BadBehaviour($config);
 
 		$method = new \ReflectionMethod($bb, 'create_challenge');
-		$method->setAccessible(true);
 
 		$challenge = $method->invoke($bb);
 
@@ -750,7 +746,6 @@ class BadBehaviourTest extends TestCase
 		$bb = new BadBehaviour($config);
 
 		$method = new \ReflectionMethod($bb, 'create_challenge');
-		$method->setAccessible(true);
 
 		$challenge = $method->invoke($bb);
 
@@ -764,7 +759,6 @@ class BadBehaviourTest extends TestCase
 	{
 		$bb = new BadBehaviour($this->config);
 		$method = new \ReflectionMethod($bb, 'check_custom_rules');
-		$method->setAccessible(true);
 
 		$pkg = RequestPackage::create_for_test(user_agent: 'Mozilla/5.0', ip: '198.51.100.1');
 
@@ -788,7 +782,6 @@ class BadBehaviourTest extends TestCase
 		], $this->adapter);
 		$bb = new BadBehaviour($config);
 		$method = new \ReflectionMethod($bb, 'check_custom_rules');
-		$method->setAccessible(true);
 
 		$pkg = RequestPackage::create_for_test(user_agent: 'Mozilla/5.0', ip: '203.0.113.50', // in blocked range
 		uri: '/');
@@ -815,7 +808,6 @@ class BadBehaviourTest extends TestCase
 		], $this->adapter);
 		$bb = new BadBehaviour($config);
 		$method = new \ReflectionMethod($bb, 'check_custom_rules');
-		$method->setAccessible(true);
 
 		$pkg = RequestPackage::create_for_test(user_agent: 'MyInternalBot/1.0', ip: '198.51.100.1', uri: '/');
 
@@ -841,7 +833,6 @@ class BadBehaviourTest extends TestCase
 		], $this->adapter);
 		$bb = new BadBehaviour($config);
 		$method = new \ReflectionMethod($bb, 'check_custom_rules');
-		$method->setAccessible(true);
 
 		$pkg = RequestPackage::create_for_test(user_agent: 'Mozilla/5.0', ip: '198.51.100.1');
 

@@ -1,6 +1,8 @@
 <?php
 // tests/Unit/ConfigurationTest.php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit;
 
 use BadBehaviour\Configuration;
@@ -290,7 +292,6 @@ class ConfigurationTest extends TestCase
 		$adapter = new GenericAdapter();
 		$config = Configuration::from_array([], $adapter);
 
-		$this->assertIsArray($config->skip_static_extensions, 'skip_static_extensions must be an array');
 		$this->assertNotEmpty($config->skip_static_extensions, 'skip_static_extensions must not be empty (defaults must flow through)');
 	}
 
@@ -381,17 +382,22 @@ class ConfigurationTest extends TestCase
 	{
 		$reflection = new ReflectionClass(Configuration::class);
 		$constructor = $reflection->getConstructor();
+		$this->assertNotNull($constructor);
 		$array_params = [];
 
-		foreach ($constructor->getParameters() as $param) {
+		foreach ($constructor->getParameters() as $param)
+		{
 			$type = $param->getType();
-			if ($type === null) {
+			if ($type === null)
+			{
 				continue;
 			}
 
 			// === Handle single named type (most common case) ===
-			if ($type instanceof ReflectionNamedType) {
-				if ($type->getName() === 'array') {
+			if ($type instanceof ReflectionNamedType)
+			{
+				if ($type->getName() === 'array')
+				{
 					$array_params[] = $param->getName();
 				}
 				continue;
@@ -403,9 +409,12 @@ class ConfigurationTest extends TestCase
 			// of ReflectionNamedType instances accessible via getTypes().
 			// Used by `on_demand_ip_refresh_feed_timeout_seconds` which
 			// accepts int|float for sub-second precision budgets.
-			if ($type instanceof ReflectionUnionType) {
-				foreach ($type->getTypes() as $namedType) {
-					if ($namedType instanceof ReflectionNamedType && $namedType->getName() === 'array') {
+			if ($type instanceof ReflectionUnionType)
+			{
+				foreach ($type->getTypes() as $named_type)
+				{
+					if ($named_type instanceof ReflectionNamedType && $named_type->getName() === 'array')
+					{
 						$array_params[] = $param->getName();
 						break;
 					}
@@ -417,7 +426,8 @@ class ConfigurationTest extends TestCase
 			//
 			// Cannot include `array` in practice (array isn't a class),
 			// so this branch never adds anything. Included for completeness.
-			if ($type instanceof ReflectionIntersectionType) {
+			if ($type instanceof ReflectionIntersectionType)
+			{
 				continue;
 			}
 		}
@@ -457,14 +467,18 @@ class ConfigurationTest extends TestCase
 		// ============================================================
 		$config = Configuration::from_array([]);
 
-		foreach ($array_params as $param) {
+		foreach ($array_params as $param)
+		{
 			$value = $config->{$param} ?? null;
 
 			$this->assertIsArray($value, "$param must be an array after from_array([]) " . "(got " . get_debug_type($value) . ')');
 
-			if (in_array($param, $must_be_non_empty, true)) {
+			if (in_array($param, $must_be_non_empty, true))
+			{
 				$this->assertNotEmpty($value, "$param must be non-empty (defaults must survive coercion)");
-			} elseif (in_array($param, $must_be_empty, true)) {
+			}
+			elseif (in_array($param, $must_be_empty, true))
+			{
 				$this->assertSame([], $value, "$param must be empty array (not null, not scalar)");
 			}
 			// rate_limits is complex — just verify it's an array
@@ -536,11 +550,12 @@ class ConfigurationTest extends TestCase
 		foreach ($cases as [
 			$prop,
 			$must_contain
-		]) {
+		])
+		{
 			$actual = $config->{$prop};
-			$this->assertIsArray($actual, "$prop must be array");
 			$this->assertNotEmpty($actual, "$prop must be non-empty");
-			foreach ($must_contain as $required) {
+			foreach ($must_contain as $required)
+			{
 				$this->assertContains($required, $actual, "$prop must contain '$required'");
 			}
 		}
@@ -643,7 +658,8 @@ class ConfigurationTest extends TestCase
 			'monitor-only',
 			'normal',
 			'strict'
-		] as $level) {
+		] as $level)
+		{
 			$config = Configuration::from_array([
 				'strictness' => $level
 			], $adapter);
@@ -729,7 +745,8 @@ class ConfigurationTest extends TestCase
 			'reverse_proxy' => false
 		];
 
-		foreach ($defense_flags as $prop => $expected) {
+		foreach ($defense_flags as $prop => $expected)
+		{
 			$this->assertSame($expected, $config->{$prop}, "safe-mode must set $prop = " . var_export($expected, true));
 		}
 
@@ -771,8 +788,10 @@ class ConfigurationTest extends TestCase
 		$found_flat = [];
 		// Flatten SafeMode overrides to check for forbidden flat keys
 		$flattened = Schema::flatten($overrides);
-		foreach ($forbidden_flat as $flat_key) {
-			if (array_key_exists($flat_key, $flattened)) {
+		foreach ($forbidden_flat as $flat_key)
+		{
+			if (array_key_exists($flat_key, $flattened))
+			{
 				$found_flat[] = $flat_key;
 			}
 		}
@@ -813,10 +832,14 @@ class ConfigurationTest extends TestCase
 		];
 
 		$missing = [];
-		foreach ($known as $dotted) {
+		foreach ($known as $dotted)
+		{
 			if (in_array($dotted, $skip, true))
+			{
 				continue;
-			if (! array_key_exists($dotted, $default_flat)) {
+			}
+			if (! array_key_exists($dotted, $default_flat))
+			{
 				$missing[] = $dotted;
 			}
 		}
@@ -832,12 +855,15 @@ class ConfigurationTest extends TestCase
 			'monitor-only',
 			'normal',
 			'strict'
-		] as $level) {
+		] as $level)
+		{
 			$overrides = Schema::flatten(Configuration::strictness_overrides($level));
 			$unknown = [];
 
-			foreach (array_keys($overrides) as $dotted) {
-				if (! in_array($dotted, $known, true)) {
+			foreach (array_keys($overrides) as $dotted)
+			{
+				if (! in_array($dotted, $known, true))
+				{
 					$unknown[] = $dotted;
 				}
 			}
@@ -852,11 +878,15 @@ class ConfigurationTest extends TestCase
 		$safe_flat = Schema::flatten(SafeMode::overrides());
 
 		$unknown = [];
-		foreach (array_keys($safe_flat) as $dotted) {
+		foreach (array_keys($safe_flat) as $dotted)
+		{
 			// _safe_mode is internal, not in schema
 			if ($dotted === '_safe_mode')
+			{
 				continue;
-			if (! in_array($dotted, $known, true)) {
+			}
+			if (! in_array($dotted, $known, true))
+			{
 				$unknown[] = $dotted;
 			}
 		}

@@ -1,36 +1,50 @@
 <?php
-// src/Feeds/Adapters/OpenAIJsonFeed.php
+
+declare(strict_types=1);
 
 namespace BadBehaviour\Feeds\Adapters;
 
 use BadBehaviour\Core\Interfaces\CacheInterface;
 
+/**
+ * OpenAI crawler IP range feed.
+ */
 class OpenAIJsonFeed extends AbstractJsonFeed
 {
-    private string $bot_id;
+	private string $bot_id;
 
-    public function __construct(CacheInterface $cache, string $bot_id, string $url)
-    {
-        $this->bot_id = $bot_id;
-        $this->url = $url;
-        $this->expected_keys = ['prefixes'];
-        parent::__construct($cache);
-    }
+	public function __construct(CacheInterface $cache, string $bot_id, string $url)
+	{
+		$this->bot_id = $bot_id;
+		$this->url = $url;
+		$this->expected_keys = ['prefixes'];
+		parent::__construct($cache);
+	}
 
-    public function fetch(): array
-    {
-        $raw = parent::fetch();
-        if (!$raw) return [];
+	/**
+	 * @return array<string, list<string>>
+	 */
+	public function fetch(): array
+	{
+		$raw = parent::fetch();
+		if (!$raw)
+		{
+			return [];
+		}
 
-        $cidrs = [];
-        foreach ($raw['prefixes'] as $entry) {
-            if (!empty($entry['ipv4Prefix'])) $cidrs[] = $entry['ipv4Prefix'];
-            if (!empty($entry['ipv6Prefix'])) $cidrs[] = $entry['ipv6Prefix'];
-        }
+		return [$this->bot_id => $this->extract_cidrs($raw)];
+	}
 
-        return [$this->bot_id => array_unique($cidrs)];
-    }
+	public function get_source_name(): string
+	{
+		return "openai-{$this->bot_id}";
+	}
 
-    public function get_source_name(): string { return "openai-{$this->bot_id}"; }
-    public function get_bot_ids(): array { return [$this->bot_id]; }
+	/**
+	 * @return list<string>
+	 */
+	public function get_bot_ids(): array
+	{
+		return [$this->bot_id];
+	}
 }

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BadBehaviour\Detection;
 
 use BadBehaviour\Configuration;
@@ -25,12 +27,14 @@ class FingerprintDetector
 		$ua = $package->user_agent;
 
 		// JA3 TLS Fingerprint - ONLY block known bad fingerprints
-		if ($package->ja3) {
+		if ($package->ja3)
+		{
 			$ja3 = $package->ja3;
 
 			// Known bad JA3s from config
-			$bad_ja3s = $this->config->bad_ja3_fingerprints ?? [];
-			if (in_array($ja3, $bad_ja3s, true)) {
+			$bad_ja3s = $this->config->bad_ja3_fingerprints;
+			if (in_array($ja3, $bad_ja3s, true))
+			{
 				return Result::block(ResultCode::BLOCKED_FINGERPRINT, 'Known bad JA3 fingerprint', $package, [
 					'type' => 'ja3_bad',
 					'ja3' => $ja3,
@@ -42,10 +46,12 @@ class FingerprintDetector
 		}
 
 		// HTTP/2 Settings Fingerprint - ONLY block known bad
-		if ($package->h2_settings) {
+		if ($package->h2_settings)
+		{
 			$h2_hash = substr(hash('sha256', $package->h2_settings), 0, 16);
-			$bad_h2 = $this->config->bad_h2_fingerprints ?? [];
-			if (in_array($h2_hash, $bad_h2, true)) {
+			$bad_h2 = $this->config->bad_h2_fingerprints;
+			if (in_array($h2_hash, $bad_h2, true))
+			{
 				return Result::block(ResultCode::BLOCKED_FINGERPRINT, 'Known bad HTTP/2 fingerprint', $package, [
 					'type' => 'h2_bad',
 					'h2_hash' => $h2_hash,
@@ -57,8 +63,9 @@ class FingerprintDetector
 		$header_order = array_keys($package->headers_mixed);
 		$order_hash = substr(hash('sha256', implode(',', $header_order)), 0, 16);
 
-		$bot_orders = $this->config->bot_header_orders ?? [];
-		if (in_array($order_hash, $bot_orders, true)) {
+		$bot_orders = $this->config->bot_header_orders;
+		if (in_array($order_hash, $bot_orders, true))
+		{
 			return Result::block(ResultCode::BLOCKED_FINGERPRINT, 'Known bot header order', $package, [
 				'type' => 'header_order_bot',
 				'order_hash' => $order_hash,

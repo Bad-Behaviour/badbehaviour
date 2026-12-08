@@ -57,25 +57,28 @@ class RegistryFactory
 	/**
 	 * Build a RegistryInterface from a config array.
 	 *
-	 * @param array $config Config array (same shape as config/bb_registry.php)
+	 * @param array<string, mixed> $config Config array (same shape as config/bb_registry.php)
 	 * @return RegistryInterface Never throws — falls back to EmptyRegistry on bad input.
 	 */
 	public static function from_array(array $config): RegistryInterface
 	{
-		try {
-			if (!is_array($config)) {
-				$config = [];
-			}
-
+		try
+		{
 			$preset = $config['preset'] ?? 'full';
 
 			// === Step 1: Load the preset base ===
-			if ($preset === 'custom') {
+			if ($preset === 'custom')
+			{
 				$registry = self::build_custom_registry($config['bots'] ?? []);
-			} else {
-				try {
+			}
+			else
+			{
+				try
+				{
 					$registry = Presets::load($preset);
-				} catch (\InvalidArgumentException $e) {
+				}
+				catch (\InvalidArgumentException $e)
+				{
 					ErrorReporter::error(null,
 						'BadBehaviour registry preset invalid; using default',
 						[
@@ -86,7 +89,9 @@ class RegistryFactory
 						'registry_preset_invalid'
 						);
 					$registry = Presets::load('full');
-				} catch (\Throwable $e) {
+				}
+				catch (\Throwable $e)
+				{
 					ErrorReporter::error(null, 'BadBehaviour registry preset load failed', [
 						'preset' => $preset,
 						'error' => $e->getMessage(),
@@ -101,7 +106,8 @@ class RegistryFactory
 			$exclude_categories = self::ensure_array($config['exclude_categories'] ?? []);
 			$exclude_bots = self::ensure_array($config['exclude_bots'] ?? []);
 
-			if (!empty($exclude_categories) || !empty($exclude_bots)) {
+			if (!empty($exclude_categories) || !empty($exclude_bots))
+			{
 				$registry = new FilteredRegistry(
 					$registry,
 					exclude_bots: $exclude_bots,
@@ -133,8 +139,10 @@ class RegistryFactory
 			//
 			// If you genuinely want strict whitelist behavior, use only_categories.
 			$include_categories = self::ensure_array($config['include_categories'] ?? []);
-			if (!empty($include_categories)) {
-				try {
+			if (!empty($include_categories))
+			{
+				try
+				{
 					// Build the safety-net view: every bot in the requested categories,
 					// sourced from a fresh DefaultRegistry (not the current $registry,
 					// which may have already been filtered down).
@@ -143,7 +151,9 @@ class RegistryFactory
 							include_categories: $include_categories,
 							);
 						$registry = new MergedRegistry([$registry, $safety_net]);
-				} catch (\Throwable $e) {
+				}
+				catch (\Throwable $e)
+				{
 					ErrorReporter::error(null, 'BadBehaviour registry include_categories failed; skipped', [
 						'error' => $e->getMessage(),
 						'include_categories' => $include_categories,
@@ -160,7 +170,8 @@ class RegistryFactory
 				// For the common "make sure these are present" use case, use
 				// include_categories instead — it's additive and safer.
 				$only_categories = self::ensure_array($config['only_categories'] ?? []);
-				if (!empty($only_categories)) {
+				if (!empty($only_categories))
+				{
 					$registry = new FilteredRegistry(
 						$registry,
 						include_categories: $only_categories,
@@ -171,11 +182,15 @@ class RegistryFactory
 				// additions are merged last so they override any filtered or merged
 				// registry entries with the same ID.
 				$additions = self::ensure_array($config['additions'] ?? []);
-				if (!empty($additions)) {
-					try {
-						$custom = new CustomRegistry($additions);
+				if (!empty($additions))
+				{
+					try
+					{
+						$custom = new CustomRegistry(self::string_keyed_map($additions));
 						$registry = new MergedRegistry([$registry, $custom]);
-					} catch (\Throwable $e) {
+					}
+					catch (\Throwable $e)
+					{
 						ErrorReporter::error(null, 'BadBehaviour registry additions failed; skipped', [
 							'error' => $e->getMessage(),
 						], 'registry_additions_failed');
@@ -183,7 +198,9 @@ class RegistryFactory
 				}
 
 				return $registry;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// Last-resort: even our error handling failed. Return empty registry
 			// rather than crash the host app.
 			ErrorReporter::fatal($e, 'RegistryFactory::from_array');
@@ -200,18 +217,23 @@ class RegistryFactory
 	 */
 	public static function from_file(?string $path = null): RegistryInterface
 	{
-		try {
+		try
+		{
 			$path = $path ?? self::default_path();
 
-			if ($path === null || !file_exists($path)) {
+			if ($path === null || !file_exists($path))
+			{
 				// Missing file: not an error per se (could be intentional).
 				// Caller (adapter) is responsible for logging absence if it cares.
 				return self::default();
 			}
 
-			try {
+			try
+			{
 				$config = require $path;
-			} catch (\ParseError $e) {
+			}
+			catch (\ParseError $e)
+			{
 				ErrorReporter::error(null, 'BadBehaviour registry config has syntax error', [
 					'path' => $path,
 					'error' => $e->getMessage(),
@@ -219,7 +241,9 @@ class RegistryFactory
 					'hint' => 'Check bb_registry.php for syntax errors',
 				], 'registry_config_parse_error');
 				return self::default();
-			} catch (\Throwable $e) {
+			}
+			catch (\Throwable $e)
+			{
 				ErrorReporter::error(null, 'BadBehaviour registry config failed to load', [
 					'path' => $path,
 					'error' => $e->getMessage(),
@@ -228,7 +252,8 @@ class RegistryFactory
 				return self::default();
 			}
 
-			if (!is_array($config)) {
+			if (!is_array($config))
+			{
 				ErrorReporter::error(null, 'BadBehaviour registry config must return an array', [
 					'path' => $path,
 					'actual_type' => gettype($config),
@@ -237,7 +262,9 @@ class RegistryFactory
 			}
 
 			return self::from_array($config);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::fatal($e, 'RegistryFactory::from_file');
 			return self::default();
 		}
@@ -251,18 +278,12 @@ class RegistryFactory
 	 */
 	public static function default(): RegistryInterface
 	{
-		try {
-			static $instance = null;
-			if ($instance === null) {
-				$instance = new DefaultRegistry();
-			}
-			return $instance;
-		} catch (\Throwable $e) {
-			// DefaultRegistry construction failed (corrupted source data).
-			// Return EmptyRegistry rather than propagate.
-			ErrorReporter::fatal($e, 'RegistryFactory::default');
-			return EmptyRegistry::instance();
+		static $instance = null;
+		if ($instance === null)
+		{
+			$instance = new DefaultRegistry();
 		}
+		return $instance;
 	}
 
 	/**
@@ -277,7 +298,8 @@ class RegistryFactory
 	 */
 	public static function default_path(): ?string
 	{
-		try {
+		try
+		{
 			$candidates = [
 				defined('CONFIG_DIR') ? CONFIG_DIR . '/bb_registry.php' : null,
 				'config/bb_registry.php',
@@ -289,12 +311,16 @@ class RegistryFactory
 				// strict whitelist, dropping every bot that isn't cloud_infra.
 			];
 
-			foreach (array_filter($candidates) as $path) {
-				if (file_exists($path)) {
+			foreach (array_filter($candidates) as $path)
+			{
+				if (file_exists($path))
+				{
 					return $path;
 				}
 			}
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// Path resolution failed — return null to trigger default()
 		}
 
@@ -310,37 +336,44 @@ class RegistryFactory
 	 *
 	 * Each bot is validated individually via a single-entry CustomRegistry so
 	 * errors are reported per-bot rather than aborting the whole load.
+	 *
+	 * @param array<mixed> $bots
 	 */
 	private static function build_custom_registry(array $bots): RegistryInterface
 	{
-		try {
+		try
+		{
 			$registry = new CustomRegistry();
 
-			if (empty($bots)) {
+			if (empty($bots))
+			{
 				return $registry;
 			}
 
-			if (!is_array($bots)) {
-				ErrorReporter::error(null, 'BadBehaviour custom registry "bots" must be an array', [
-					'actual_type' => gettype($bots),
-				], 'registry_custom_bad_type');
-				return $registry;
-			}
-
-			foreach ($bots as $bot_id => $definition) {
-				try {
+			foreach ($bots as $bot_id => $definition)
+			{
+				try
+				{
 					// Wrap each bot as a single-entry registry for validation
 					$single = new CustomRegistry([$bot_id => $definition]);
 
 					// Skip invalid entries (already logged inside CustomRegistry)
-					if ($single->has_errors()) {
+					if ($single->has_errors())
+					{
 						continue;
 					}
 
-					if ($single->count() === 1 && $single->has($bot_id)) {
-						$registry->add($single->get($bot_id));
+					if ($single->count() === 1 && $single->has($bot_id))
+					{
+						$bot = $single->get($bot_id);
+						if ($bot !== null)
+						{
+							$registry->add($bot);
+						}
 					}
-				} catch (\Throwable $e) {
+				}
+				catch (\Throwable $e)
+				{
 					// Per-bot error: log and continue
 					ErrorReporter::error(null, 'BadBehaviour custom bot rejected', [
 						'bot_id' => is_string($bot_id) ? $bot_id : '?',
@@ -351,7 +384,9 @@ class RegistryFactory
 			}
 
 			return $registry;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::error(null, 'BadBehaviour custom registry build failed', [
 				'error' => $e->getMessage(),
 			], 'registry_custom_build_failed');
@@ -367,15 +402,38 @@ class RegistryFactory
 	 */
 	private static function ensure_array(mixed $value): array
 	{
-		if ($value === null) {
+		if ($value === null)
+		{
 			return [];
 		}
-		if (is_array($value)) {
+		if (is_array($value))
+		{
 			return $value;
 		}
-		if (is_string($value) && $value !== '') {
-			return preg_split('/\s*,\s*/', $value);
+		if (is_string($value) && $value !== '')
+		{
+			$parts = preg_split('/\s*,\s*/', $value);
+			return $parts === false ? [] : $parts;
 		}
 		return [];
+	}
+
+	/**
+	 * Normalise a config array so bot IDs are always string keys.
+	 *
+	 * CustomRegistry keys its bots by ID; numeric-looking IDs in the
+	 * config would otherwise be silently cast to integers.
+	 *
+	 * @param array<mixed> $value
+	 * @return array<string, mixed>
+	 */
+	private static function string_keyed_map(array $value): array
+	{
+		$out = [];
+		foreach ($value as $key => $item)
+		{
+			$out[(string) $key] = $item;
+		}
+		return $out;
 	}
 }

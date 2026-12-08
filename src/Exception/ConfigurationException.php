@@ -1,17 +1,26 @@
 <?php
 
+declare(strict_types=1);
+
 namespace BadBehaviour\Exception;
 
 class ConfigurationException extends \InvalidArgumentException
 {
+	/** @var array<array-key, mixed> */
 	private array $errors = [];
 
+	/**
+	 * @param array<array-key, mixed> $errors
+	 */
 	public function __construct(string $message = '', array $errors = [], int $code = 0, ?\Throwable $previous = null)
 	{
 		$this->errors = $errors;
 		parent::__construct($message, $code, $previous);
 	}
 
+	/**
+	 * @return array<array-key, mixed>
+	 */
 	public function get_errors(): array
 	{
 		return $this->errors;
@@ -46,6 +55,9 @@ class ConfigurationException extends \InvalidArgumentException
 		);
 	}
 
+	/**
+	 * @param list<array{key: string, message: string}> $errors
+	 */
 	public static function from_validation(array $errors): self
 	{
 		$messages = array_map(

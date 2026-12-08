@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Bot\Registry;
 
 use BadBehaviour\Bot\BotAction;
@@ -60,7 +62,8 @@ final class FilteredRegistryTest extends TestCase
 	 */
 	private function sample_bots(): array
 	{
-		$mk = static function (string $id, BotCategory $cat, array $ua_patterns = [], BotAction $default_action = BotAction::ALLOW): BotDefinition {
+		$mk = static function (string $id, BotCategory $cat, array $ua_patterns = [], BotAction $default_action = BotAction::ALLOW): BotDefinition
+		{
 			return new BotDefinition(id: $id, name: 'Sample ' . $id, user_agent_patterns: $ua_patterns ?: [
 				'Sample' . ucfirst($id)
 			], host_patterns: [], ip_ranges: [], verify_dns: false, dns_suffixes: [], category: $cat, default_action: $default_action);
@@ -133,6 +136,9 @@ final class FilteredRegistryTest extends TestCase
 		];
 	}
 
+	/**
+	 * @param array<string, BotDefinition> $bot_overrides
+	 */
 	private function make_inner(array $bot_overrides = []): RegistryInterface
 	{
 		return new InMemoryRegistry(array_merge($this->sample_bots(), $bot_overrides));
@@ -147,7 +153,7 @@ final class FilteredRegistryTest extends TestCase
 		$filtered = new FilteredRegistry($inner);
 
 		$this->assertSame($inner->count(), $filtered->count(), 'With no filters, count() must match inner count exactly');
-		$this->assertSame(sortAndKey($inner->all()), sortAndKey($filtered->all()), 'With no filters, all() must return the same bot set as inner');
+		$this->assertSame(sort_and_key($inner->all()), sort_and_key($filtered->all()), 'With no filters, all() must return the same bot set as inner');
 	}
 
 	public function test_empty_filter_arrays_are_inert(): void
@@ -640,7 +646,7 @@ final class FilteredRegistryTest extends TestCase
 		$first = $filtered->all();
 		$second = $filtered->all();
 
-		$this->assertSame(sortAndKey($first), sortAndKey($second), 'all() must be deterministic across calls (internal cache is stable)');
+		$this->assertSame(sort_and_key($first), sort_and_key($second), 'all() must be deterministic across calls (internal cache is stable)');
 	}
 
 	// ============================================================
@@ -686,15 +692,15 @@ final class FilteredRegistryTest extends TestCase
  * Helper: produce a canonical (sorted) form of an array-of-definitions
  * suitable for value comparison with assertSame().
  *
- * @param
- *        	array<string, BotDefinition> $bots
+ * @param array<string, BotDefinition> $bots
  * @return array<string, true>
  */
-function sortAndKey(array $bots): array
+function sort_and_key(array $bots): array
 {
 	ksort($bots);
 	$out = [];
-	foreach ($bots as $id => $def) {
+	foreach ($bots as $id => $def)
+	{
 		$out[$id] = true;
 	}
 	return $out;

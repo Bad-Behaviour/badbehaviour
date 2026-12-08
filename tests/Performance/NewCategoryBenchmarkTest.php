@@ -1,7 +1,9 @@
 <?php
 // tests/Performance/NewCategoryBenchmarkTest.php
 // Validates that additions don't regress the hot path.
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Performance;
 
 use BadBehaviour\Core\BadBehaviour;
@@ -71,7 +73,8 @@ class NewCategoryBenchmarkTest extends TestCase
 
 		$iterations = 100000;
 		$start = microtime(true);
-		for ($i = 0; $i < $iterations; $i ++) {
+		for ($i = 0; $i < $iterations; $i ++)
+		{
 			$reflection->invoke($detector, '173.245.48.1');
 		}
 		$per_iter_us = ((microtime(true) - $start) * 1_000_000) / $iterations;
@@ -82,23 +85,18 @@ class NewCategoryBenchmarkTest extends TestCase
 	}
 
 	/**
-	 * Registry::all() now returns ~80 bots.
-	 * Verify find_by_ua() index
+	 * DefaultRegistry::all() now returns ~80 bots.
+	 * Verify the find_by_ua() index
 	 * build is fast on cold path.
 	 */
 	public function test_registry_index_build_under_5_ms(): void
 	{
-		// Use reflection to reset static caches
-		$reflection = new \ReflectionClass(\BadBehaviour\Bot\Registry::class);
-		$cache = $reflection->getProperty('cache');
-		$cache->setAccessible(true);
-		$cache->setValue(null, null);
-		$ua_index = $reflection->getProperty('ua_index');
-		$ua_index->setAccessible(true);
-		$ua_index->setValue(null, null);
+		// A fresh instance starts with an empty UA index, so the
+		// first all() call exercises the cold-path index build.
+		$registry = new \BadBehaviour\Bot\Registry\DefaultRegistry();
 
 		$start = microtime(true);
-		$all = \BadBehaviour\Bot\Registry::all();
+		$all = $registry->all();
 		$elapsed_ms = (microtime(true) - $start) * 1000;
 
 		fwrite(STDERR, sprintf("\n  Registry::all(): %d bots, built in %.2f ms\n", count($all), $elapsed_ms));

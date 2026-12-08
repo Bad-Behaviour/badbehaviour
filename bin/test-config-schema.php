@@ -17,10 +17,13 @@ $passes = 0;
 
 function check(bool $cond, string $msg, array &$errors, int &$passes): void
 {
-	if ($cond) {
+	if ($cond)
+	{
 		$passes++;
 		echo "  ✓ $msg\n";
-	} else {
+	}
+	else
+	{
 		$errors[] = $msg;
 		echo "  ✗ FAIL: $msg\n";
 	}
@@ -43,9 +46,14 @@ $default_flat = Schema::flatten(Configuration::get_defaults());
 $skip_from_defaults = ['log_table', 'adapter', 'logger', 'cache', 'geoip'];
 
 $missing = [];
-foreach ($known as $dotted) {
-	if (in_array($dotted, $skip_from_defaults, true)) continue;
-	if (!array_key_exists($dotted, $default_flat)) {
+foreach ($known as $dotted)
+{
+	if (in_array($dotted, $skip_from_defaults, true))
+	{
+		continue;
+	}
+	if (!array_key_exists($dotted, $default_flat))
+	{
 		$missing[] = $dotted;
 	}
 }
@@ -63,11 +71,14 @@ check(
 // =============================================================================
 header_line('Test 2: Strictness overrides use valid schema keys');
 
-foreach (['monitor-only', 'normal', 'strict'] as $level) {
+foreach (['monitor-only', 'normal', 'strict'] as $level)
+{
 	$overrides = Schema::flatten(Configuration::strictness_overrides($level));
 	$bad = [];
-	foreach (array_keys($overrides) as $dotted) {
-		if (!in_array($dotted, $known, true)) {
+	foreach (array_keys($overrides) as $dotted)
+	{
+		if (!in_array($dotted, $known, true))
+		{
 			$bad[] = $dotted;
 		}
 	}
@@ -87,10 +98,15 @@ header_line('Test 3: SafeMode overrides use valid schema keys');
 
 $safe_flat = Schema::flatten(SafeMode::overrides());
 $bad_safe = [];
-foreach (array_keys($safe_flat) as $dotted) {
+foreach (array_keys($safe_flat) as $dotted)
+{
 	// _safe_mode is an internal marker, not part of Schema
-	if ($dotted === '_safe_mode') continue;
-	if (!in_array($dotted, $known, true)) {
+	if ($dotted === '_safe_mode')
+	{
+		continue;
+	}
+	if (!in_array($dotted, $known, true))
+	{
 		$bad_safe[] = $dotted;
 	}
 }
@@ -219,7 +235,8 @@ $defense_flags = [
 	'strict_search_engines'		  => false,
 ];
 
-foreach ($defense_flags as $prop => $expected) {
+foreach ($defense_flags as $prop => $expected)
+{
 	check(
 		$safe->{$prop} === $expected,
 		"safe-mode → $prop = " . var_export($expected, true),
@@ -374,10 +391,13 @@ check(
 	$passes
 );
 
-if (!in_array('ai_crawlers.allowed', $known, true)) {
+if (!in_array('ai_crawlers.allowed', $known, true))
+{
 	echo "  Available ai_crawlers keys in schema:\n";
-	foreach ($known as $k) {
-		if (str_starts_with($k, 'ai_crawlers.')) {
+	foreach ($known as $k)
+	{
+		if (str_starts_with($k, 'ai_crawlers.'))
+		{
 			echo "	- $k\n";
 		}
 	}
@@ -404,7 +424,8 @@ $array_properties_required = [
 	'body_scan_skip_fields'	 => ['body', 'comment'],
 ];
 
-foreach ($array_properties_required as $prop => $required_entries) {
+foreach ($array_properties_required as $prop => $required_entries)
+{
 	$actual = $empty_cfg->{$prop} ?? null;
 
 	check(
@@ -422,7 +443,8 @@ foreach ($array_properties_required as $prop => $required_entries) {
 		$passes
 		);
 
-	foreach ($required_entries as $required) {
+	foreach ($required_entries as $required)
+	{
 		check(
 			is_array($actual) && in_array($required, $actual, true),
 			"$prop contains required entry '$required'",
@@ -448,7 +470,8 @@ $empty_by_default = [
 	'custom_rules',
 ];
 
-foreach ($empty_by_default as $prop) {
+foreach ($empty_by_default as $prop)
+{
 	$actual = $empty_cfg->{$prop} ?? null;
 	check(
 		is_array($actual) && $actual === [],
@@ -626,21 +649,29 @@ $reflection = new ReflectionClass(Configuration::class);
 $constructor = $reflection->getConstructor();
 $array_params = [];
 
-foreach ($constructor->getParameters() as $param) {
+foreach ($constructor->getParameters() as $param)
+{
 	$type = $param->getType();
-	if ($type === null) continue;
+	if ($type === null)
+	{
+		continue;
+	}
 
 	// PHP 8.0+ — ReflectionUnionType doesn't have getName()
 	// Use __toString() as a portable fallback
-	if (method_exists($type, 'getName')) {
+	if (method_exists($type, 'getName'))
+	{
 		$type_name = $type->getName();
-	} else {
+	}
+	else
+	{
 		$type_name = (string)$type;
 	}
 
 	// For union types like "int|float", check if "array" appears
 	// (safe since "array" isn't a substring of any other type name)
-	if ($type_name === 'array' || $type_name === '?array') {
+	if ($type_name === 'array' || $type_name === '?array')
+	{
 		$array_params[] = $param->getName();
 	}
 }
@@ -659,17 +690,20 @@ $verify_cfg = Configuration::from_array([]);
 $wiped = [];
 $wrong_type = [];
 
-foreach ($array_params as $param_name) {
+foreach ($array_params as $param_name)
+{
 	$value = $verify_cfg->{$param_name} ?? 'NOT_SET';
 
-	if ($value === 'NOT_SET') {
+	if ($value === 'NOT_SET')
+	{
 		// Parameter exists in constructor but no value set
 		// (shouldn't happen with readonly + from_array, but check anyway)
 		$wrong_type[] = "$param_name (no value)";
 		continue;
 	}
 
-	if (!is_array($value)) {
+	if (!is_array($value))
+	{
 		$wrong_type[] = "$param_name (got " . get_debug_type($value) . ")";
 		continue;
 	}
@@ -702,12 +736,17 @@ foreach ($array_params as $param_name) {
 		'body_scan_skip_fields',
 	];
 
-	if (in_array($param_name, $known_empty, true)) {
-		if ($value !== []) {
+	if (in_array($param_name, $known_empty, true))
+	{
+		if ($value !== [])
+		{
 			$wiped[] = "$param_name (expected [], got " . count($value) . " entries)";
 		}
-	} elseif (in_array($param_name, $known_non_empty, true)) {
-		if (empty($value)) {
+	}
+	elseif (in_array($param_name, $known_non_empty, true))
+	{
+		if (empty($value))
+		{
 			$wiped[] = "$param_name (expected non-empty array, got empty)";
 		}
 	}
@@ -732,7 +771,8 @@ check(
 
 // Print summary of array parameters for operator awareness
 echo "  Array parameters on Configuration:\n";
-foreach ($array_params as $p) {
+foreach ($array_params as $p)
+{
 	$count = is_array($verify_cfg->{$p} ?? null) ? count($verify_cfg->{$p}) : '?';
 	echo "	- $p ($count entries)\n";
 }
@@ -743,7 +783,8 @@ foreach ($array_params as $p) {
 // =============================================================================
 header_line('Test 19: Strictness overrides preserve array defaults');
 
-foreach (['monitor-only', 'normal', 'strict'] as $level) {
+foreach (['monitor-only', 'normal', 'strict'] as $level)
+{
 	$cfg = Configuration::from_array(['strictness' => $level]);
 
 	check(
@@ -814,8 +855,10 @@ $overrides_flat = Schema::flatten(SafeMode::overrides());
 $forbidden_flat = SafeMode::forbidden_flat_keys();
 
 $found_flat = [];
-foreach ($forbidden_flat as $flat_key) {
-	if (array_key_exists($flat_key, $overrides_flat)) {
+foreach ($forbidden_flat as $flat_key)
+{
+	if (array_key_exists($flat_key, $overrides_flat))
+	{
 		$found_flat[] = $flat_key;
 	}
 }
@@ -840,7 +883,8 @@ $nested_keys_required = [
 	'bot_categories.blocked'		=> [],
 ];
 
-foreach ($nested_keys_required as $nested => $expected) {
+foreach ($nested_keys_required as $nested => $expected)
+{
 	$actual = $overrides_flat[$nested] ?? null;
 	check(
 		$actual === $expected,
@@ -893,9 +937,11 @@ echo "\n=== Summary ===\n";
 echo "  Passed: $passes\n";
 echo "  Failed: " . count($errors) . "\n";
 
-if (!empty($errors)) {
+if (!empty($errors))
+{
 	echo "\nFAILURES:\n";
-	foreach ($errors as $e) {
+	foreach ($errors as $e)
+	{
 		echo "  - $e\n";
 	}
 	exit(1);

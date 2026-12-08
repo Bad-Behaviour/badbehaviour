@@ -9,6 +9,7 @@ use BadBehaviour\Bot\BotCategory;
 use BadBehaviour\Bot\BotDefinition;
 use BadBehaviour\Bot\RegistryInterface;
 use BadBehaviour\Bot\RegistryTokens;
+use BadBehaviour\Util\Log;
 
 /**
  * A registry built from a config-style array of bot definitions.
@@ -40,7 +41,7 @@ use BadBehaviour\Bot\RegistryTokens;
  *
  * === VALIDATION BEHAVIOR ===
  *
- * Invalid entries are logged via `error_log()` and skipped (the registry keeps
+ * Invalid entries are logged via `Log::write()` and skipped (the registry keeps
  * valid ones). This is intentional — bad config shouldn't break the entire
  * library. Use `get_errors()` / `has_errors()` to inspect what was rejected.
  *
@@ -50,25 +51,29 @@ use BadBehaviour\Bot\RegistryTokens;
 class CustomRegistry implements RegistryInterface
 {
 	/** @var array<string, BotDefinition> */
+	/** @var array<string, BotDefinition> */
 	private array $bots = [];
 
 	/** @var array<int, array{bot_id: string, error: string}> */
+	/** @var list<array{bot_id: string, error: string}> */
 	private array $errors = [];
 
-	/** Lazily built UA index. */
+	/** @var array<string, list<string>>|null Lazily built UA index. */
 	private ?array $ua_index = null;
 
-	/** Lazily built token index. */
+	/** @var array<string, list<string>>|null Lazily built token index. */
 	private ?array $ua_token_index = null;
 
 	/**
-	 * @param array<string, array> $bots Bot ID => array definition
+	 * @param array<string, mixed> $bots Bot ID => array definition
 	 */
 	public function __construct(array $bots = [])
 	{
-		foreach ($bots as $bot_id => $definition) {
+		foreach ($bots as $bot_id => $definition)
+		{
 			$bot = $this->validate_and_build($bot_id, $definition);
-			if ($bot !== null) {
+			if ($bot !== null)
+			{
 				$this->bots[$bot_id] = $bot;
 			}
 		}
@@ -77,7 +82,7 @@ class CustomRegistry implements RegistryInterface
 	/**
 	 * Build from a config array (alias for the constructor — slightly more readable).
 	 *
-	 * @param array<string, array> $bots
+	 * @param array<string, mixed> $bots
 	 */
 	public static function from_array(array $bots): self
 	{
@@ -144,19 +149,24 @@ class CustomRegistry implements RegistryInterface
 	public function find_by_ua(string $ua): array
 	{
 		$ua_lower = strtolower($ua);
-		if ($ua_lower === '') {
+		if ($ua_lower === '')
+		{
 			return [];
 		}
 
 		$this->ensure_ua_index();
 
 		$matched = [];
-		foreach ($this->ua_index as $fragment => $bot_ids) {
-			if (strlen($fragment) < 4) {
+		foreach ($this->ua_index as $fragment => $bot_ids)
+		{
+			if (strlen($fragment) < 4)
+			{
 				continue;
 			}
-			if (str_contains($ua_lower, $fragment)) {
-				foreach ($bot_ids as $id) {
+			if (str_contains($ua_lower, $fragment))
+			{
+				foreach ($bot_ids as $id)
+				{
 					$matched[$id] = true;
 				}
 			}
@@ -166,28 +176,33 @@ class CustomRegistry implements RegistryInterface
 
 	public function find_by_tokens(string $ua): array
 	{
-		if ($ua === '') {
+		if ($ua === '')
+		{
 			return [];
 		}
 
 		$this->ensure_token_index();
 
 		$ua_lower = strtolower($ua);
-		$tokens = preg_split('/[^a-z0-9]+/', $ua_lower);
+		$tokens = preg_split('/[^a-z0-9]+/', $ua_lower) ?: [];
 		$min_len = RegistryTokens::MIN_TOKEN_LENGTH;
 		$tokens = array_filter(
 			$tokens,
 			fn($t) => strlen($t) >= $min_len && !in_array($t, RegistryTokens::NOISE, true)
 		);
 
-		if (empty($tokens)) {
+		if (empty($tokens))
+		{
 			return [];
 		}
 
 		$matched = [];
-		foreach ($tokens as $token) {
-			if (isset($this->ua_token_index[$token])) {
-				foreach ($this->ua_token_index[$token] as $id) {
+		foreach ($tokens as $token)
+		{
+			if (isset($this->ua_token_index[$token]))
+			{
+				foreach ($this->ua_token_index[$token] as $id)
+				{
 					$matched[$id] = true;
 				}
 			}
@@ -254,6 +269,9 @@ class CustomRegistry implements RegistryInterface
 		return $this->by_category(BotCategory::RESIDENTIAL_PROXY);
 	}
 
+	/**
+	 * @return array<string, BotDefinition>
+	 */
 	private function by_category(BotCategory $category): array
 	{
 		return array_filter(
@@ -270,32 +288,39 @@ class CustomRegistry implements RegistryInterface
 	 * Validate a bot definition and return a BotDefinition, or null on failure.
 	 *
 	 * Records any error via record_error() so get_errors() can surface it.
+	 *
+	 * @param array<string, mixed> $def
 	 */
 	private function validate_and_build(string $bot_id, array $def): ?BotDefinition
 	{
 		// === Required: name ===
 		$name = $def['name'] ?? null;
-		if (!is_string($name) || $name === '') {
+		if (!is_string($name) || $name === '')
+		{
 			$this->record_error($bot_id, "missing or empty 'name'");
 			return null;
 		}
 
 		// === Required: user_agent_patterns ===
 		$ua_patterns = $def['user_agent_patterns'] ?? null;
-		if (!is_array($ua_patterns) || empty($ua_patterns)) {
+		if (!is_array($ua_patterns) || empty($ua_patterns))
+		{
 			$this->record_error($bot_id, "missing or empty 'user_agent_patterns'");
 			return null;
 		}
 
 		// Validate each pattern individually
-		foreach ($ua_patterns as $i => $pattern) {
-			if (!is_string($pattern) || $pattern === '') {
+		foreach ($ua_patterns as $i => $pattern)
+		{
+			if (!is_string($pattern) || $pattern === '')
+			{
 				$this->record_error($bot_id, "user_agent_patterns[{$i}] is not a non-empty string");
 				return null;
 			}
 			// Patterns <3 chars are rejected outright (they can never match
 			// reliably — too many false positives).
-			if (strlen($pattern) < 3) {
+			if (strlen($pattern) < 3)
+			{
 				$this->record_error(
 					$bot_id,
 					"user_agent_patterns[{$i}] is too short (min 3 chars): '{$pattern}'"
@@ -306,12 +331,14 @@ class CustomRegistry implements RegistryInterface
 
 		// === Required: category ===
 		$category_value = $def['category'] ?? null;
-		if (!is_string($category_value)) {
+		if (!is_string($category_value))
+		{
 			$this->record_error($bot_id, "missing 'category' (must be string)");
 			return null;
 		}
 		$category = BotCategory::tryFrom($category_value);
-		if ($category === null) {
+		if ($category === null)
+		{
 			$valid = implode(', ', array_column(BotCategory::cases(), 'value'));
 			$this->record_error(
 				$bot_id,
@@ -322,24 +349,29 @@ class CustomRegistry implements RegistryInterface
 
 		// === Optional: host_patterns ===
 		$host_patterns = $def['host_patterns'] ?? [];
-		if (!is_array($host_patterns)) {
+		if (!is_array($host_patterns))
+		{
 			$this->record_error($bot_id, "'host_patterns' must be an array");
 			return null;
 		}
 
 		// === Optional: ip_ranges ===
 		$ip_ranges = $def['ip_ranges'] ?? [];
-		if (!is_array($ip_ranges)) {
+		if (!is_array($ip_ranges))
+		{
 			$this->record_error($bot_id, "'ip_ranges' must be an array");
 			return null;
 		}
 		// Validate CIDR format (loose check; full validation requires IpUtil)
-		foreach ($ip_ranges as $i => $cidr) {
-			if (!is_string($cidr)) {
+		foreach ($ip_ranges as $i => $cidr)
+		{
+			if (!is_string($cidr))
+			{
 				$this->record_error($bot_id, "ip_ranges[{$i}] is not a string");
 				return null;
 			}
-			if (!preg_match('#^[\d\.:a-fA-F]+/\d+$#', $cidr)) {
+			if (!preg_match('#^[\d\.:a-fA-F]+/\d+$#', $cidr))
+			{
 				$this->record_error($bot_id, "ip_ranges[{$i}] is not a valid CIDR: '{$cidr}'");
 				return null;
 			}
@@ -350,16 +382,20 @@ class CustomRegistry implements RegistryInterface
 
 		// === Optional: dns_suffixes (array of strings) ===
 		$dns_suffixes = $def['dns_suffixes'] ?? [];
-		if (!is_array($dns_suffixes)) {
+		if (!is_array($dns_suffixes))
+		{
 			$this->record_error($bot_id, "'dns_suffixes' must be an array");
 			return null;
 		}
-		foreach ($dns_suffixes as $i => $suffix) {
-			if (!is_string($suffix)) {
+		foreach ($dns_suffixes as $i => $suffix)
+		{
+			if (!is_string($suffix))
+			{
 				$this->record_error($bot_id, "dns_suffixes[{$i}] is not a string");
 				return null;
 			}
-			if ($suffix === '') {
+			if ($suffix === '')
+			{
 				$this->record_error($bot_id, "dns_suffixes[{$i}] is empty");
 				return null;
 			}
@@ -367,19 +403,22 @@ class CustomRegistry implements RegistryInterface
 
 		// === Optional: robots_txt_token (string|null) ===
 		$robots_txt_token = $def['robots_txt_token'] ?? null;
-		if ($robots_txt_token !== null && !is_string($robots_txt_token)) {
+		if ($robots_txt_token !== null && !is_string($robots_txt_token))
+		{
 			$this->record_error($bot_id, "'robots_txt_token' must be a string");
 			return null;
 		}
 
 		// === Optional: default_action (BotAction enum value) ===
 		$action_value = $def['default_action'] ?? 'allow';
-		if (!is_string($action_value)) {
+		if (!is_string($action_value))
+		{
 			$this->record_error($bot_id, "'default_action' must be a string");
 			return null;
 		}
 		$action = BotAction::tryFrom($action_value);
-		if ($action === null) {
+		if ($action === null)
+		{
 			$valid = implode(', ', array_column(BotAction::cases(), 'value'));
 			$this->record_error(
 				$bot_id,
@@ -409,7 +448,7 @@ class CustomRegistry implements RegistryInterface
 	private function record_error(string $bot_id, string $error): void
 	{
 		$this->errors[] = ['bot_id' => $bot_id, 'error' => $error];
-		error_log("[BadBehaviour] CustomRegistry: bot '{$bot_id}' rejected: {$error}");
+		Log::write("[BadBehaviour] CustomRegistry: bot '{$bot_id}' rejected: {$error}");
 	}
 
 	private function invalidate_index(): void
@@ -424,14 +463,18 @@ class CustomRegistry implements RegistryInterface
 
 	private function ensure_ua_index(): void
 	{
-		if ($this->ua_index !== null) {
+		if ($this->ua_index !== null)
+		{
 			return;
 		}
 		$this->ua_index = [];
-		foreach ($this->bots as $bot_id => $def) {
-			foreach ($def->user_agent_patterns as $pattern) {
+		foreach ($this->bots as $bot_id => $def)
+		{
+			foreach ($def->user_agent_patterns as $pattern)
+			{
 				$key = strtolower($pattern);
-				if ($key === '' || strlen($key) < 4) {
+				if ($key === '' || strlen($key) < 4)
+				{
 					continue;
 				}
 				$this->ua_index[$key][] = $bot_id;
@@ -441,17 +484,22 @@ class CustomRegistry implements RegistryInterface
 
 	private function ensure_token_index(): void
 	{
-		if ($this->ua_token_index !== null) {
+		if ($this->ua_token_index !== null)
+		{
 			return;
 		}
 		$this->ua_token_index = [];
 		$min_len = RegistryTokens::MIN_TOKEN_LENGTH;
-		foreach ($this->bots as $bot_id => $def) {
-			foreach ($def->user_agent_patterns as $pattern) {
+		foreach ($this->bots as $bot_id => $def)
+		{
+			foreach ($def->user_agent_patterns as $pattern)
+			{
 				$lower = strtolower($pattern);
-				$tokens = preg_split('/[^a-z0-9]+/', $lower);
-				foreach ($tokens as $token) {
-					if (strlen($token) >= $min_len && !in_array($token, RegistryTokens::NOISE, true)) {
+				$tokens = preg_split('/[^a-z0-9]+/', $lower) ?: [];
+				foreach ($tokens as $token)
+				{
+					if (strlen($token) >= $min_len && !in_array($token, RegistryTokens::NOISE, true))
+					{
 						$this->ua_token_index[$token][] = $bot_id;
 					}
 				}

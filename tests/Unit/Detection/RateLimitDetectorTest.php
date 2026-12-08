@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Detection;
 
 use BadBehaviour\Detection\RateLimitDetector;
@@ -9,17 +11,18 @@ use BadBehaviour\Util\RequestPackage;
 use BadBehaviour\Core\Result;
 use BadBehaviour\Core\ResultCode;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\MockObject\Stub;
 
 class RateLimitDetectorTest extends TestCase
 {
 
 	private RateLimitDetector $detector;
 
-	private AdapterInterface $adapter;
+	private AdapterInterface&Stub $adapter;
 
 	protected function setUp(): void
 	{
-		$this->adapter = $this->createMock(AdapterInterface::class);
+		$this->adapter = $this->createStub(AdapterInterface::class);
 		$config = Configuration::from_array([
 			'rate_limits' => [
 				'enabled' => true,
@@ -70,7 +73,8 @@ class RateLimitDetectorTest extends TestCase
 	{
 		// Use a callback to track counts per key
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});
@@ -78,7 +82,8 @@ class RateLimitDetectorTest extends TestCase
 		$package = $this->create_package();
 
 		// First 5 should pass (per_minute limit)
-		for ($i = 0; $i < 5; $i ++) {
+		for ($i = 0; $i < 5; $i ++)
+		{
 			$result = $this->detector->detect($package);
 			$this->assertNull($result, "Request $i should pass");
 		}
@@ -93,14 +98,16 @@ class RateLimitDetectorTest extends TestCase
 	public function test_post_limit(): void
 	{
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});
 
 		$package = $this->create_package('POST', '/api');
 
-		for ($i = 0; $i < 3; $i ++) {
+		for ($i = 0; $i < 3; $i ++)
+		{
 			$result = $this->detector->detect($package);
 			$this->assertNull($result);
 		}
@@ -114,14 +121,16 @@ class RateLimitDetectorTest extends TestCase
 	public function test_login_limit(): void
 	{
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});
 
 		$package = $this->create_package('POST', '/login');
 
-		for ($i = 0; $i < 2; $i ++) {
+		for ($i = 0; $i < 2; $i ++)
+		{
 			$result = $this->detector->detect($package);
 			$this->assertNull($result);
 		}
@@ -135,7 +144,8 @@ class RateLimitDetectorTest extends TestCase
 	public function test_different_ips_independent(): void
 	{
 		$counts = [];
-		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts) {
+		$this->adapter->method('increment_counter')->willReturnCallback(function ($key, $window) use (&$counts)
+		{
 			$counts[$key] = ($counts[$key] ?? 0) + 1;
 			return $counts[$key];
 		});

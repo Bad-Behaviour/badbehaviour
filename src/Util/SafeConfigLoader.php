@@ -40,11 +40,15 @@ final class SafeConfigLoader
 		string $path,
 		?AdapterInterface $adapter = null,
 		?string $once_tag = null
-	): ?array {
+	): ?array
+	{
 		// Suppress parse errors; we catch the exception explicitly
-		try {
+		try
+		{
 			$config = @require $path;
-		} catch (\ParseError $e) {
+		}
+		catch (\ParseError $e)
+		{
 			ErrorReporter::error($adapter, 'BadBehaviour config has syntax error', [
 				'path' => $path,
 				'error' => $e->getMessage(),
@@ -52,7 +56,9 @@ final class SafeConfigLoader
 				'hint' => 'Check the config file for syntax errors (missing semicolons, unmatched brackets, etc.)',
 			], $once_tag);
 			return null;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			ErrorReporter::error($adapter, 'BadBehaviour config failed to load', [
 				'path' => $path,
 				'error' => $e->getMessage(),
@@ -61,7 +67,8 @@ final class SafeConfigLoader
 			return null;
 		}
 
-		if (!is_array($config)) {
+		if (!is_array($config))
+		{
 			ErrorReporter::error($adapter, 'BadBehaviour config must return an array', [
 				'path' => $path,
 				'actual_type' => gettype($config),
@@ -76,13 +83,18 @@ final class SafeConfigLoader
 	/**
 	 * Check if a config file exists at any of the candidate paths.
 	 *
-	 * @param array<string|null> $candidates
+	 * Non-string entries are skipped defensively so a malformed
+	 * candidate list can never turn into a warning or an error.
+	 *
+	 * @param array<mixed> $candidates
 	 * @return string|null First existing path, or null
 	 */
 	public static function find_existing(array $candidates): ?string
 	{
-		foreach (array_filter($candidates) as $path) {
-			if (is_string($path) && file_exists($path)) {
+		foreach (array_filter($candidates) as $path)
+		{
+			if (is_string($path) && file_exists($path))
+			{
 				return $path;
 			}
 		}

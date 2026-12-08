@@ -33,18 +33,21 @@ class HeadRequestDetector
 	public function detect(RequestPackage $package): ?Result
 	{
 		// Master switch — bail before any side effects when disabled
-		if (!$this->config->enable_head_request_detection) {
+		if (!$this->config->enable_head_request_detection)
+		{
 			return null;
 		}
 
 		// Only act on HEAD requests
-		if ($package->request_method !== 'HEAD') {
+		if ($package->request_method !== 'HEAD')
+		{
 			return null;
 		}
 
 		// Signal 1: HEAD without Referer to non-exempt paths
 		if ($this->should_require_referer($package->request_uri)
-			&& $this->is_head_without_referer($package)) {
+			&& $this->is_head_without_referer($package))
+			{
 				return Result::block(
 					ResultCode::BLOCKED_BEHAVIORAL,
 					'HEAD request without Referer',
@@ -55,7 +58,8 @@ class HeadRequestDetector
 
 			// Signal 2: HEAD flood per session
 			$session_id = $package->session_id;
-			if ($session_id) {
+			if ($session_id)
+			{
 				$profile_key = "head:{$session_id}";
 				$profile = $this->adapter->get_behavior_profile($profile_key) ?? [];
 				$head_count = ($profile['head_count'] ?? 0) + 1;
@@ -63,7 +67,8 @@ class HeadRequestDetector
 				$this->adapter->save_behavior_profile($profile_key, $profile, 3600);
 
 				$threshold = $this->config->head_flood_threshold;
-				if ($head_count > $threshold) {
+				if ($head_count > $threshold)
+				{
 					return Result::block(
 						ResultCode::BLOCKED_BEHAVIORAL,
 						'HEAD request flood',
@@ -77,7 +82,8 @@ class HeadRequestDetector
 			$probe_key = "bb:head_probe:{$package->ip}";
 			$probe_count = $this->adapter->increment_counter($probe_key, 300);
 
-			if ($probe_count > $this->config->head_probe_threshold) {
+			if ($probe_count > $this->config->head_probe_threshold)
+			{
 				return Result::block(
 					ResultCode::BLOCKED_BEHAVIORAL,
 					'Excessive HEAD probing',
@@ -91,22 +97,26 @@ class HeadRequestDetector
 
 	private function should_require_referer(string $uri): bool
 	{
-		if (!$this->config->head_require_referer) {
+		if (!$this->config->head_require_referer)
+		{
 			return false;
 		}
 
-		$path = parse_url($uri, PHP_URL_PATH) ?? '';
+		$path = (string)(parse_url($uri, PHP_URL_PATH) ?? '');
 
 		// Exempt API endpoints (REST clients don't send Referer)
-		foreach ($this->config->head_referer_exempt_paths as $prefix) {
-			if (str_starts_with($path, $prefix)) {
+		foreach ($this->config->head_referer_exempt_paths as $prefix)
+		{
+			if (str_starts_with($path, $prefix))
+			{
 				return false;
 			}
 		}
 
 		// Exempt specific monitoring endpoints
 		$exempt_files = ['/health', '/status', '/ping', '/heartbeat'];
-		if (in_array($path, $exempt_files, true)) {
+		if (in_array($path, $exempt_files, true))
+		{
 			return false;
 		}
 

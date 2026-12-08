@@ -10,12 +10,14 @@ use BadBehaviour\Bot\BotDefinition;
 use BadBehaviour\Bot\RegistryInterface;
 use BadBehaviour\Configuration;
 use BadBehaviour\Core\Interfaces\AdapterInterface;
+use BadBehaviour\Core\Interfaces\CacheInterface;
 use BadBehaviour\Core\Result;
 use BadBehaviour\Core\ResultCode;
 use BadBehaviour\Feeds\CloudIpRangeProvider;
 use BadBehaviour\Util\ErrorReporter;
 use BadBehaviour\Util\IpUtil;
 use BadBehaviour\Util\RequestPackage;
+use BadBehaviour\Util\Log;
 
 class BotDetector
 {
@@ -23,22 +25,48 @@ class BotDetector
 	private AdapterInterface $adapter;
 	private RegistryInterface $registry;
 
+	/**
+	 * Cache backend used for DNS/result memoization.
+	 *
+	 * Only adapters that implement CacheInterface can serve as a cache;
+	 * when the adapter has no cache backend this stays null and every
+	 * cache access is a no-op.
+	 */
+	private ?CacheInterface $cache = null;
+
+	/** @var array<string, bool> */
 	private array $dns_cache = [];
-	private array $dns_reverse_cache = [];
+
+	/** @var array<string, string|false> */
+	private array $reverse_dns_cache = [];
 
 	/**
 	 * DNS resolver hooks for testability. Defaults to PHP built-ins.
 	 * Production code should leave these alone.
 	 *
 	 * Signature: (string $ip) => string|false
+	 *
+	 * @var callable(string): (string|false)
 	 */
 	private $reverse_resolver;
 
 	/**
 	 * Signature: (string $host, int $type) => array|false
+	 *
+	 * @var callable(string, int): (array<mixed>|false)
 	 */
 	private $forward_resolver;
 
+	/**
+	 * Dynamic IP ranges, keyed by bot id.
+	 *
+	 * The cache payload written by OnDemandRefresher is
+	 * `['data' => ['<bot_id>' => ['<cidr>', ...]], 'fetched' => int]`,
+	 * so the bot-id association must be preserved here — flattening it
+	 * would make every dynamic range unusable.
+	 *
+	 * @var array<string, list<string>>|null
+	 */
 	private ?array $dynamic_ranges = null;
 	private bool $dynamic_ranges_fetched = false;
 	private ?CloudIpRangeProvider $cloud_provider = null;
@@ -62,6 +90,9 @@ class BotDetector
 	 * and have non-overlapping key spaces. Merging them would couple
 	 * concerns without measurable benefit. Out of scope for any current
 	 * refactor.
+	 */
+	/**
+	 * @var array<string, array{result: Result|null, ts: int}>
 	 */
 	private array $result_cache = [];
 	private int $result_cache_max = 5000;
@@ -91,10 +122,15 @@ class BotDetector
 		?RegistryInterface $registry = null,
 		?callable $reverse_resolver = null,
 		?callable $forward_resolver = null,
-	) {
+	)
+	{
 		$this->config = $config;
 		$this->adapter = $adapter;
 		$this->registry = $registry ?? \BadBehaviour\Bot\RegistryFactory::default();
+
+		// Adapters that implement CacheInterface double as the cache
+		// backend (GenericAdapter, MediaWikiAdapter, WackoWikiAdapter).
+		$this->cache = $adapter instanceof CacheInterface ? $adapter : null;
 
 		// DNS resolver hooks — defaults to PHP built-ins. Production code
 		// should not override these; tests inject stubs for determinism.
@@ -104,19 +140,47 @@ class BotDetector
 		$this->config_fingerprint = $this->compute_config_fingerprint($config);
 
 		// Initialize cloud range provider if available
-		if (method_exists($adapter, 'get') && $config->dynamic_ip_ranges_enabled) {
-			try {
-				$this->cloud_provider = new CloudIpRangeProvider($adapter);
-			} catch (\Throwable $e) {
+		if ($this->cache !== null && $config->dynamic_ip_ranges_enabled)
+		{
+			try
+			{
+				$this->cloud_provider = new CloudIpRangeProvider($this->cache);
+			}
+			catch (\Throwable $e)
+			{
 				// Cloud range provider init failed — disable gracefully
 				$this->cloud_provider = null;
 			}
 		}
 	}
 
+	/**
+	 * Read a value from the cache backend (null when no cache is available).
+	 */
+	private function cache_get(string $key): mixed
+	{
+		if ($this->cache === null)
+		{
+			return null;
+		}
+		return $this->cache->get($key);
+	}
+
+	/**
+	 * Write a value to the cache backend (no-op when no cache is available).
+	 */
+	private function cache_set(string $key, mixed $value, int $ttl): bool
+	{
+		if ($this->cache === null)
+		{
+			return false;
+		}
+		return $this->cache->set($key, $value, $ttl);
+	}
+
 	private function compute_config_fingerprint(Configuration $config): string
 	{
-		return substr(hash('sha256', json_encode([
+		$payload = json_encode([
 			'blocked_cat'       => $config->blocked_bot_categories,
 			'allowed_ai'        => $config->allowed_ai_crawlers,
 			'block_unverified'  => $config->block_unverified_ai,
@@ -125,7 +189,9 @@ class BotDetector
 			'dns_verify_enabled'=> $config->dns_verification_enabled,
 			'dns_require_fwd'   => $config->dns_verification_require_forward_confirm,
 			'registry_hash'     => spl_object_hash($this->registry),
-		])), 0, 16);
+		]);
+
+		return substr(hash('sha256', $payload === false ? '' : $payload), 0, 16);
 	}
 
 	public function detect(RequestPackage $package): ?Result
@@ -133,20 +199,24 @@ class BotDetector
 		// CRITICAL: never let bot detection crash the response.
 		// Any exception inside detect_uncached must degrade to "no match"
 		// so downstream detectors still get a chance.
-		try {
+		try
+		{
 			$ip = $package->ip;
 			$ua = $package->user_agent;
 
-			if ($ua === '') {
+			if ($ua === '')
+			{
 				return null;
 			}
 
 			$cache_key = $this->compute_cache_key($ip, $ua);
 			$cached = $this->get_cached_result($cache_key);
 
-			if ($cached !== false) {
+			if ($cached !== false)
+			{
 				$cached_result = $cached['result'];
-				if ($cached_result === null) {
+				if ($cached_result === null)
+				{
 					return null;
 				}
 				return $this->rebuild_result($cached_result, $package);
@@ -156,7 +226,9 @@ class BotDetector
 			$this->set_cached_result($cache_key, $result);
 
 			return $result;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// CRITICAL: never let bot detection crash the response.
 			// Any unexpected error falls through as "no match" so other
 			// detectors (blacklist, behavioral, rate limit) still run.
@@ -173,7 +245,8 @@ class BotDetector
 		// === FAST PATH: CLOUD INFRASTRUCTURE WHITELIST ===
 		// CRITICAL: Do this BEFORE bot UA matching — these are network probes,
 		// not real bots, and blocking them = downtime.
-		if ($this->is_cloud_infrastructure_ip($ip)) {
+		if ($this->is_cloud_infrastructure_ip($ip))
+		{
 			return Result::allow($package, [
 				'bot_category' => BotCategory::CLOUD_INFRASTRUCTURE->value,
 				'bot_name'     => 'Cloud Infrastructure',
@@ -181,32 +254,43 @@ class BotDetector
 			]);
 		}
 
-		try {
+		try
+		{
 			$dynamic_ranges = $this->get_dynamic_ranges();
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			$dynamic_ranges = [];
 		}
 
 		// Primary: substring match against the registry's indexed UA fragments
-		try {
+		try
+		{
 			$candidate_ids = $this->registry->find_by_ua($ua);
 
 			// Secondary: token match (with noise filter)
-			if (empty($candidate_ids)) {
+			if (empty($candidate_ids))
+			{
 				$candidate_ids = $this->registry->find_by_tokens($ua);
 			}
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return null;
 		}
 
-		if (empty($candidate_ids)) {
+		if (empty($candidate_ids))
+		{
 			return null;
 		}
 
-		foreach ($candidate_ids as $bot_id) {
-			try {
+		foreach ($candidate_ids as $bot_id)
+		{
+			try
+			{
 				$def = $this->registry->get($bot_id);
-				if ($def === null) {
+				if ($def === null)
+				{
 					continue;
 				}
 
@@ -216,16 +300,19 @@ class BotDetector
 					$dynamic_ranges[$bot_id] ?? []
 				);
 
-				$ip_match = !empty($all_ranges) && IpUtil::match_any($ip, $all_ranges);
+				$ip_match = !empty($all_ranges) && IpUtil::match_any($ip, array_values($all_ranges));
 
 				// === CHANGED: Iterate over dns_suffixes array ===
 				// Previously: single $def->dns_suffix check
 				// Now: try each suffix until one matches (or all fail)
 				// Short-circuits on first match; each suffix has its own cache entry
 				$dns_verified = false;
-				if ($def->verify_dns) {
-					foreach ($def->dns_suffixes as $suffix) {
-						if ($this->verify_dns($ip, $suffix)) {
+				if ($def->verify_dns)
+				{
+					foreach ($def->dns_suffixes as $suffix)
+					{
+						if ($this->verify_dns($ip, $suffix))
+						{
 							$dns_verified = true;
 							break;
 						}
@@ -242,7 +329,8 @@ class BotDetector
 					'bot_verified' => $verified,
 				];
 
-				return match ($action) {
+				return match ($action)
+				{
 					BotAction::ALLOW		=> Result::allow($package, $bot_metadata),
 					BotAction::LOG_ONLY		=> Result::allow($package, $bot_metadata),
 					BotAction::CHALLENGE	=> Result::challenge(
@@ -258,7 +346,9 @@ class BotDetector
 						$bot_metadata,
 					),
 				};
-			} catch (\Throwable $e) {
+			}
+			catch (\Throwable $e)
+			{
 				// Per-bot error: skip this bot, try the next
 				ErrorReporter::error($this->adapter, 'BotDetector per-bot evaluation failed', [
 					'bot_id' => $bot_id,
@@ -306,23 +396,27 @@ class BotDetector
 	 */
 	private function is_cloud_infrastructure_ip(string $ip): bool
 	{
-		try {
+		try
+		{
 			$start = microtime(true);
 			$deadline = $start + 0.1; // 100ms absolute max for init
 
 			static $cloud_ranges = null;
 			static $init_done = false;
 
-			if ($cloud_ranges === null && !$init_done) {
+			if ($cloud_ranges === null && !$init_done)
+			{
 				$init_done = true;
 				$cloud_ranges = [];
 				$unreachable_providers = [];
 				$empty_cache_providers = [];
 
 				// 1. Static ranges from the in-memory registry (fast).
-				foreach ($this->registry->cloud_infrastructure() as $bot) {
+				foreach ($this->registry->cloud_infrastructure() as $bot)
+				{
 					$cloud_ranges = array_merge($cloud_ranges, $bot->ip_ranges);
-					if (microtime(true) > $deadline) {
+					if (microtime(true) > $deadline)
+					{
 						// Even static ranges shouldn't blow the budget on
 						// first init. Subsequent calls hit the static cache.
 						$cloud_ranges = [];
@@ -335,26 +429,33 @@ class BotDetector
 				//    fetching belongs in bin/update-ip-ranges.php (cron).
 				if ($this->cloud_provider
 					&& $this->config->dynamic_ip_ranges_enabled
-					&& microtime(true) < $deadline) {
+					&& microtime(true) < $deadline)
+					{
 
-						foreach ($this->config->dynamic_ip_ranges_feeds as $provider) {
-							if (microtime(true) >= $deadline) {
+						foreach ($this->config->dynamic_ip_ranges_feeds as $provider)
+						{
+							if (microtime(true) >= $deadline)
+							{
 								break;
 							}
 
 							// Skip providers already proven unreachable this
 							// process. Saves a cache lookup per request
 							// after the first one identifies the problem.
-							if (isset(self::$known_unreachable_providers[$provider])) {
+							if (isset(self::$known_unreachable_providers[$provider]))
+							{
 								$unreachable_providers[] = $provider;
 								continue;
 							}
 
 							$cache_key = "ip_range:{$provider}:all";
 							$cached = null;
-							try {
-								$cached = $this->adapter->get($cache_key);
-							} catch (\Throwable $e) {
+							try
+							{
+								$cached = $this->cache_get($cache_key);
+							}
+							catch (\Throwable $e)
+							{
 								// Cache read failure — treat as unreachable,
 								// remember it for subsequent calls.
 								$unreachable_providers[] = $provider;
@@ -362,7 +463,8 @@ class BotDetector
 								continue;
 							}
 
-							if ($cached === null) {
+							if ($cached === null)
+							{
 								// No cache entry at all. Either:
 								//   (a) cron job has never run (no data yet), or
 								//   (b) cache backend was reset.
@@ -373,7 +475,8 @@ class BotDetector
 							}
 
 							$data = is_array($cached) ? ($cached['data'] ?? []) : [];
-							if (empty($data)) {
+							if (empty($data))
+							{
 								$empty_cache_providers[] = $provider;
 								continue;
 							}
@@ -391,7 +494,8 @@ class BotDetector
 					//    guarantee at most one warning per 5 minutes per worker.
 					$elapsed_ms = (microtime(true) - $start) * 1000;
 					static $warned = false;
-					if (!$warned && ($elapsed_ms > 50 || !empty($unreachable_providers))) {
+					if (!$warned && ($elapsed_ms > 50 || !empty($unreachable_providers)))
+					{
 						$warned = true;
 
 						$hint = $this->build_cloud_init_hint(
@@ -419,12 +523,15 @@ class BotDetector
 					}
 			}
 
-			if (empty($cloud_ranges)) {
+			if (empty($cloud_ranges))
+			{
 				return false;
 			}
 
 			return IpUtil::match_any($ip, $cloud_ranges);
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// Never let cloud check crash detection
 			return false;
 		}
@@ -452,7 +559,8 @@ class BotDetector
 	 */
 	private function build_cloud_init_hint(array $unreachable, array $empty): string
 	{
-		if (!empty($unreachable)) {
+		if (!empty($unreachable))
+		{
 			$urls = array_intersect_key(
 				CloudIpRangeProvider::FEED_URLS,
 				array_flip($unreachable)
@@ -474,7 +582,8 @@ class BotDetector
 										. "        $url_list";
 		}
 
-		if (!empty($empty)) {
+		if (!empty($empty))
+		{
 			return "Cloud provider(s) have empty cached ranges: "
 				. implode(', ', $empty)
 				. ". Cron likely ran but feeds returned no data. "
@@ -532,32 +641,40 @@ class BotDetector
 	 */
 	private function verify_dns(string $ip, string $suffix): bool
 	{
-		try {
+		try
+		{
 			// === Kill switch ===
-			if (!$this->config->dns_verification_enabled) {
+			if (!$this->config->dns_verification_enabled)
+			{
 				return false;
 			}
 
 			$key = "{$ip}@{$suffix}";
 
 			// === Per-request instance cache (for this IP+suffix combo) ===
-			if (isset($this->dns_cache[$key])) {
+			if (isset($this->dns_cache[$key]))
+			{
 				return $this->dns_cache[$key];
 			}
 
 			// === Cross-process adapter cache (binary IP for IPv6 normalization) ===
 			$bin_ip = @inet_pton($ip);
-			if ($bin_ip === false) {
+			if ($bin_ip === false)
+			{
 				$this->dns_cache[$key] = false;
 				return false;
 			}
 			$cache_key = 'bb:dns_verify:' . bin2hex($bin_ip) . ':' . $suffix;
-			try {
-				$cached = $this->adapter->get($cache_key);
-			} catch (\Throwable $e) {
+			try
+			{
+				$cached = $this->cache_get($cache_key);
+			}
+			catch (\Throwable $e)
+			{
 				$cached = null;
 			}
-			if ($cached !== null) {
+			if ($cached !== null)
+			{
 				$result = (bool)$cached;
 				$this->dns_cache[$key] = $result;
 				return $result;
@@ -565,9 +682,12 @@ class BotDetector
 
 			// === Get reverse DNS (cached per IP, shared across suffixes) ===
 			$host = $this->get_reverse_dns_cached($ip, $bin_ip);
-			if ($host === false) {
+			if ($host === false)
+			{
 				$result = false;
-			} else {
+			}
+			else
+			{
 				// === Verify suffix match and optional forward confirmation ===
 				$result = $this->verify_hostname_suffixes($host, $suffix, $ip);
 			}
@@ -576,15 +696,20 @@ class BotDetector
 				? $this->config->dns_verification_positive_ttl
 				: $this->config->dns_verification_negative_ttl;
 
-			try {
-				$this->adapter->set($cache_key, $result, $ttl);
-			} catch (\Throwable $e) {
+			try
+			{
+				$this->cache_set($cache_key, $result, $ttl);
+			}
+			catch (\Throwable $e)
+			{
 				// Cache write failed — non-fatal
 			}
 			$this->dns_cache[$key] = $result;
 
 			return $result;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// DNS verification failed: treat as unverified.
 			// Caller will fall through to next defense (challenge/block).
 			ErrorReporter::error($this->adapter, 'verify_dns failed', [
@@ -601,23 +726,29 @@ class BotDetector
 	 */
 	private function get_reverse_dns_cached(string $ip, string $bin_ip): string|false
 	{
-		try {
+		try
+		{
 			$reverse_cache_key = 'reverse@' . bin2hex($bin_ip);
 
 			// Instance cache check
-			if (isset($this->dns_cache[$reverse_cache_key])) {
-				return $this->dns_cache[$reverse_cache_key];
+			if (isset($this->reverse_dns_cache[$reverse_cache_key]))
+			{
+				return $this->reverse_dns_cache[$reverse_cache_key];
 			}
 
 			// Adapter cache check
 			$adapter_key = 'bb:reverse_dns:' . bin2hex($bin_ip);
-			try {
-				$cached = $this->adapter->get($adapter_key);
-			} catch (\Throwable $e) {
+			try
+			{
+				$cached = $this->cache_get($adapter_key);
+			}
+			catch (\Throwable $e)
+			{
 				$cached = null;
 			}
-			if ($cached !== null) {
-				$this->dns_cache[$reverse_cache_key] = $cached;
+			if (is_string($cached) || $cached === false)
+			{
+				$this->reverse_dns_cache[$reverse_cache_key] = $cached;
 				return $cached;
 			}
 
@@ -626,21 +757,27 @@ class BotDetector
 			$host = @$reverse_resolver($ip);
 
 			// Normalize: false/IP/empty → false (cacheable)
-			if ($host === false || $host === $ip || $host === '') {
+			if ($host === false || $host === $ip || $host === '')
+			{
 				$host = false;
 			}
 
 			// Cache the raw hostname (or false) for 7 days
 			$ttl = $this->config->dns_verification_positive_ttl;
-			try {
-				$this->adapter->set($adapter_key, $host, $ttl);
-			} catch (\Throwable $e) {
+			try
+			{
+				$this->cache_set($adapter_key, $host, $ttl);
+			}
+			catch (\Throwable $e)
+			{
 				// non-fatal
 			}
-			$this->dns_cache[$reverse_cache_key] = $host;
+			$this->reverse_dns_cache[$reverse_cache_key] = $host;
 
 			return $host;
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			return false;
 		}
 	}
@@ -660,17 +797,20 @@ class BotDetector
 
 		// Match either ".suffix" (FQDN) or "suffix" (host may lack trailing dot)
 		if (!str_ends_with($host_lower, '.' . $suffix_lower)
-			&& !str_ends_with($host_lower, $suffix_lower)) {
+			&& !str_ends_with($host_lower, $suffix_lower))
+			{
 			return false;
 		}
 
 		// === Phase 2: Forward confirmation (optional) ===
-		if (!$this->config->dns_verification_require_forward_confirm) {
+		if (!$this->config->dns_verification_require_forward_confirm)
+		{
 			return true;
 		}
 
 		// Budget check before forward lookup
-		if ((microtime(true) - $start) * 1000 > $deadline_ms) {
+		if ((microtime(true) - $start) * 1000 > $deadline_ms)
+		{
 			return false;
 		}
 
@@ -679,125 +819,41 @@ class BotDetector
 
 		// Try A records (IPv4 forward confirm)
 		$a_records = @$forward_resolver($host, DNS_A);
-		if (is_array($a_records)) {
-			foreach ($a_records as $r) {
-				if (($r['ip'] ?? null) === $ip) {
+		if (is_array($a_records))
+		{
+			foreach ($a_records as $r)
+			{
+				if (!is_array($r))
+				{
+					continue;
+				}
+				if (($r['ip'] ?? null) === $ip)
+				{
 					return true;
 				}
 			}
 		}
 
 		// Budget check after A lookup
-		if ((microtime(true) - $start) * 1000 > $deadline_ms) {
+		if ((microtime(true) - $start) * 1000 > $deadline_ms)
+		{
 			return false;
 		}
 
 		// Try AAAA records (IPv6 forward confirm)
-		if ($is_ipv6) {
+		if ($is_ipv6)
+		{
 			$aaaa_records = @$forward_resolver($host, DNS_AAAA);
-			if (is_array($aaaa_records)) {
-				foreach ($aaaa_records as $r) {
-					if (($r['ipv6'] ?? null) === $ip) {
-						return true;
+			if (is_array($aaaa_records))
+			{
+				foreach ($aaaa_records as $r)
+				{
+					if (!is_array($r))
+					{
+						continue;
 					}
-				}
-			}
-		}
-
-		return false;
-	}
-
-	/**
-	 * Run reverse-DNS verification with a soft timeout. Returns false
-	 * (verified-as-failed) on any failure or timeout.
-	 *
-	 * === STRICT-MODE OPT-IN ===
-	 *
-	 * When dns_verification_require_forward_confirm is true, the bot must
-	 * pass BOTH:
-	 *   - reverse: PTR record resolves to a host whose suffix matches
-	 *   - forward: that host's A/AAAA records contain the original IP
-	 *
-	 * When false (default), reverse+suffix match is sufficient. This
-	 * matches the effective behavior of the previous deferred implementation
-	 * (which only verified suffix in the deferred callback before exiting).
-	 *
-	 * The strict mode catches PTR-spoofing (attacker sets their own PTR to
-	 * "crawl-1-2-3.googlebot.com") but may FPs legitimate IPv6-only bots
-	 * because forward-confirm paths are inconsistent across IPv6 setups.
-	 * Keep strict mode off unless you observe PTR-spoofing abuse.
-	 *
-	 * === TIMEOUT BEHAVIOR ===
-	 *
-	 * The soft timeout is checked between phases (after reverse lookup,
-	 * after each forward-confirm attempt). If exceeded, returns false —
-	 * treated as "could not verify" by the caller (which falls through
-	 * to the next defense, typically CHALLENGE rather than BLOCK).
-	 *
-	 * === WHY THIS DUPLICATES verify_hostname_suffixes() ===
-	 *
-	 * This method exists as a standalone callable for test injection and
-	 * for direct use from external callers (e.g., admin tools) that need
-	 * a bounded DNS verify without going through the full detection
-	 * pipeline. The internal verify_hostname_suffixes() is the per-suffix
-	 * phase used by verify_dns().
-	 */
-	private function do_dns_verify_bounded(string $ip, string $suffix): bool
-	{
-		$start = microtime(true);
-		$deadline_ms = $this->config->dns_verification_timeout_ms;
-
-		// === Phase 1: Reverse DNS ===
-		$reverse_resolver = $this->reverse_resolver;
-		$host = @$reverse_resolver($ip);
-		if ($host === false || $host === $ip || $host === '') {
-			return false;
-		}
-
-		// Budget check after reverse lookup
-		if ((microtime(true) - $start) * 1000 > $deadline_ms) {
-			return false;
-		}
-
-		// === Phase 2: Suffix check ===
-		$host_lower = strtolower($host);
-		$suffix_lower = strtolower($suffix);
-
-		// Match either ".suffix" (FQDN) or "suffix" (host may lack trailing dot)
-		if (!str_ends_with($host_lower, '.' . $suffix_lower)
-			&& !str_ends_with($host_lower, $suffix_lower)) {
-			return false;
-		}
-
-		// === Phase 3: Forward confirmation (optional) ===
-		if (!$this->config->dns_verification_require_forward_confirm) {
-			return true;
-		}
-
-		$forward_resolver = $this->forward_resolver;
-		$is_ipv6 = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false;
-
-		// Try A records (IPv4 forward confirm)
-		$a_records = @$forward_resolver($host, DNS_A);
-		if (is_array($a_records)) {
-			foreach ($a_records as $r) {
-				if (($r['ip'] ?? null) === $ip) {
-					return true;
-				}
-			}
-		}
-
-		// Budget check after A lookup
-		if ((microtime(true) - $start) * 1000 > $deadline_ms) {
-			return false;
-		}
-
-		// Try AAAA records (IPv6 forward confirm)
-		if ($is_ipv6) {
-			$aaaa_records = @$forward_resolver($host, DNS_AAAA);
-			if (is_array($aaaa_records)) {
-				foreach ($aaaa_records as $r) {
-					if (($r['ipv6'] ?? null) === $ip) {
+					if (($r['ipv6'] ?? null) === $ip)
+					{
 						return true;
 					}
 				}
@@ -830,13 +886,18 @@ class BotDetector
 		return $this->config_fingerprint . ':' . substr(hash('sha256', $ip . '|' . $ua), 0, 24);
 	}
 
+	/**
+	 * @return array{result: Result|null, ts: int}|false
+	 */
 	private function get_cached_result(string $key): array|false
 	{
-		if (!isset($this->result_cache[$key])) {
+		if (!isset($this->result_cache[$key]))
+		{
 			return false;
 		}
 		$entry = $this->result_cache[$key];
-		if (time() - $entry['ts'] > self::RESULT_CACHE_TTL) {
+		if (time() - $entry['ts'] > self::RESULT_CACHE_TTL)
+		{
 			unset($this->result_cache[$key]);
 			return false;
 		}
@@ -845,7 +906,8 @@ class BotDetector
 
 	private function set_cached_result(string $key, ?Result $result): void
 	{
-		if (count($this->result_cache) >= $this->result_cache_max) {
+		if (count($this->result_cache) >= $this->result_cache_max)
+		{
 			// LRU-style eviction: drop the oldest 10% of entries
 			$evict_count = (int)($this->result_cache_max * 0.1);
 			$evicted = array_slice($this->result_cache, 0, $evict_count, true);
@@ -858,7 +920,8 @@ class BotDetector
 	{
 		// Cached Results carry the wrong package reference; rebuild so the
 		// returned Result points at THIS request's package (support key etc.).
-		if ($cached->is_allowed()) {
+		if ($cached->is_allowed())
+		{
 			return Result::allow($package, $cached->metadata);  // ← preserve metadata
 		}
 		return new Result(
@@ -870,28 +933,65 @@ class BotDetector
 		);
 	}
 
+	/**
+	 * Read the merged dynamic IP ranges from the cache.
+	 *
+	 * The payload written by OnDemandRefresher is keyed by bot id:
+	 * `['data' => ['<bot_id>' => ['<cidr>', ...]], 'fetched' => int]`.
+	 * The bot-id association is preserved so a range is only ever
+	 * matched against the bot it was published for.
+	 *
+	 * @return array<string, list<string>>
+	 */
 	private function get_dynamic_ranges(): array
 	{
-		if ($this->dynamic_ranges !== null) {
+		if ($this->dynamic_ranges !== null)
+		{
 			return $this->dynamic_ranges;
 		}
-		if (!$this->config->dynamic_ip_ranges_enabled) {
+		if (!$this->config->dynamic_ip_ranges_enabled)
+		{
 			$this->dynamic_ranges = [];
 			return [];
 		}
-		try {
+		try
+		{
 			$cache_key = 'bb:ip_ranges:merged';
-			$cached = $this->adapter->get($cache_key);
-			if ($cached && isset($cached['data'], $cached['fetched'])) {
-				$this->dynamic_ranges = $cached['data'];
+			$cached = $this->cache_get($cache_key);
+			if (is_array($cached) && isset($cached['data'], $cached['fetched']) && is_array($cached['data']))
+			{
+				$ranges = [];
+				foreach ($cached['data'] as $bot_id => $cidrs)
+				{
+					if (! is_string($bot_id) || ! is_array($cidrs))
+					{
+						continue;
+					}
+					$list = [];
+					foreach ($cidrs as $cidr)
+					{
+						if (is_string($cidr))
+						{
+							$list[] = $cidr;
+						}
+					}
+					if ($list !== [])
+					{
+						$ranges[$bot_id] = $list;
+					}
+				}
+				$this->dynamic_ranges = $ranges;
 				return $this->dynamic_ranges;
 			}
-		} catch (\Throwable $e) {
+		}
+		catch (\Throwable $e)
+		{
 			// Cache read failed — treat as cold
 		}
-		if (!$this->dynamic_ranges_fetched) {
+		if (!$this->dynamic_ranges_fetched)
+		{
 			$this->dynamic_ranges_fetched = true;
-			error_log("[BadBehaviour] Dynamic IP ranges: no cache, run bin/update-ip-ranges.php");
+			Log::write("[BadBehaviour] Dynamic IP ranges: no cache, run bin/update-ip-ranges.php");
 		}
 		$this->dynamic_ranges = [];
 		return [];
@@ -907,7 +1007,8 @@ class BotDetector
 		// Hard-coded safety; runs BEFORE user category overrides so even an
 		// accidental `'blocked' => ['cloud_infrastructure']` in bb_config.php
 		// cannot break the host application.
-		if ($cat === BotCategory::CLOUD_INFRASTRUCTURE->value) {
+		if ($cat === BotCategory::CLOUD_INFRASTRUCTURE->value)
+		{
 			return BotAction::ALLOW;
 		}
 
@@ -920,16 +1021,20 @@ class BotDetector
 		//
 		// All four lists default to empty — see Configuration::get_defaults()
 		// and STRICTNESS.md → Bot Category Overrides.
-		if (in_array($cat, $this->config->blocked_bot_categories, true)) {
+		if (in_array($cat, $this->config->blocked_bot_categories, true))
+		{
 			return BotAction::BLOCK;
 		}
-		if (in_array($cat, $this->config->challenge_bot_categories, true)) {
+		if (in_array($cat, $this->config->challenge_bot_categories, true))
+		{
 			return BotAction::CHALLENGE;
 		}
-		if (in_array($cat, $this->config->log_only_bot_categories, true)) {
+		if (in_array($cat, $this->config->log_only_bot_categories, true))
+		{
 			return BotAction::LOG_ONLY;
 		}
-		if (in_array($cat, $this->config->allowed_bot_categories, true)) {
+		if (in_array($cat, $this->config->allowed_bot_categories, true))
+		{
 			return BotAction::ALLOW;
 		}
 
@@ -943,24 +1048,29 @@ class BotDetector
 			BotCategory::SHOPPING_CRAWLER->value,
 			BotCategory::MONITORING->value,
 			BotCategory::ARCHIVE_CRAWLER->value,
-		], true)) {
+		], true))
+		{
 			return BotAction::ALLOW;
 		}
 
 		// === AI CRAWLERS ===
-		if ($def->category === BotCategory::AI_CRAWLER) {
+		if ($def->category === BotCategory::AI_CRAWLER)
+		{
 			$token = $def->robots_txt_token ?? $def->name;
-			if (in_array($token, $this->config->allowed_ai_crawlers, true)) {
+			if (in_array($token, $this->config->allowed_ai_crawlers, true))
+			{
 				return BotAction::ALLOW;
 			}
-			if ($this->config->block_unverified_ai && !$verified) {
+			if ($this->config->block_unverified_ai && !$verified)
+			{
 				return BotAction::BLOCK;
 			}
 			return $this->config->strict_ai ? BotAction::BLOCK : BotAction::CHALLENGE;
 		}
 
 		// === SEO CRAWLERS ===
-		if ($def->category === BotCategory::SEO_CRAWLER) {
+		if ($def->category === BotCategory::SEO_CRAWLER)
+		{
 			return $verified ? $def->default_action : BotAction::BLOCK;
 		}
 
@@ -974,23 +1084,28 @@ class BotDetector
 		// Strict (strict_search_engines = true): any SE that can't prove its
 		// identity (no static IP match, no DNS verify, no reverse-DNS suffix
 		// match) is HARD-BLOCKED. Use only when actively seeing fake-SE abuse.
-		if ($def->category === BotCategory::SEARCH_ENGINE) {
-			if ($verified) {
+		if ($def->category === BotCategory::SEARCH_ENGINE)
+		{
+			if ($verified)
+			{
 				return BotAction::ALLOW;
 			}
-			if ($this->config->strict_search_engines) {
+			if ($this->config->strict_search_engines)
+			{
 				return BotAction::BLOCK;
 			}
 			return $def->default_action;
 		}
 
 		// === SOCIAL CRAWLERS ===
-		if ($def->category === BotCategory::SOCIAL_CRAWLER) {
+		if ($def->category === BotCategory::SOCIAL_CRAWLER)
+		{
 			return $verified ? BotAction::ALLOW : BotAction::LOG_ONLY;
 		}
 
 		// === SECURITY SCANNERS: log only by default ===
-		if ($def->category === BotCategory::SECURITY_SCANNER) {
+		if ($def->category === BotCategory::SECURITY_SCANNER)
+		{
 			return BotAction::LOG_ONLY;
 		}
 
@@ -999,7 +1114,8 @@ class BotDetector
 
 	private function code_for_category(BotCategory $cat): ResultCode
 	{
-		return match($cat) {
+		return match($cat)
+		{
 			BotCategory::AI_CRAWLER         => ResultCode::BLOCKED_AI_CRAWLER,
 			BotCategory::SEO_CRAWLER        => ResultCode::BLOCKED_SEO_CRAWLER,
 			BotCategory::RESIDENTIAL_PROXY  => ResultCode::BLOCKED_BOT,

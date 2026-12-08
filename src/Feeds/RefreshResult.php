@@ -26,66 +26,72 @@ namespace BadBehaviour\Feeds;
  */
 final readonly class RefreshResult
 {
-    /**
-     * @param array<string, array<string, mixed>> $feed_status
-     */
-    public function __construct(
-        public bool $success,
-        public bool $partial,
-        public int $bot_count,
-        public int $cidr_count,
-        public float $elapsed_seconds,
-        public bool $cache_written,
-        public array $feed_status,
-        public int $started_at,
-        public int $finished_at,
-    ) {}
+	/**
+	 * @param array<string, array<string, mixed>> $feed_status
+	 */
+	public function __construct(
+		public bool $success,
+		public bool $partial,
+		public int $bot_count,
+		public int $cidr_count,
+		public float $elapsed_seconds,
+		public bool $cache_written,
+		public array $feed_status,
+		public int $started_at,
+		public int $finished_at,
+	)
+	{
+	}
 
-    /**
-     * Count of feeds that returned an error.
-     */
-    public function failed_feed_count(): int
-    {
-        $count = 0;
-        foreach ($this->feed_status as $status) {
-            if (($status['status'] ?? null) === 'error') {
-                $count++;
-            }
-        }
-        return $count;
-    }
+	/**
+	 * Count of feeds that returned an error.
+	 */
+	public function failed_feed_count(): int
+	{
+		$count = 0;
+		foreach ($this->feed_status as $status)
+		{
+			if (($status['status'] ?? null) === 'error')
+			{
+				$count++;
+			}
+		}
+		return $count;
+	}
 
-    /**
-     * Count of feeds that completed successfully.
-     */
-    public function successful_feed_count(): int
-    {
-        $count = 0;
-        foreach ($this->feed_status as $status) {
-            if (($status['status'] ?? null) === 'ok') {
-                $count++;
-            }
-        }
-        return $count;
-    }
+	/**
+	 * Count of feeds that completed successfully.
+	 */
+	public function successful_feed_count(): int
+	{
+		$count = 0;
+		foreach ($this->feed_status as $status)
+		{
+			if (($status['status'] ?? null) === 'ok')
+			{
+				$count++;
+			}
+		}
+		return $count;
+	}
 
-    /**
-     * @return array<string, mixed>
-     */
-    public function to_array(): array
-    {
-        return [
-            'success'               => $this->success,
-            'partial'               => $this->partial,
-            'bot_count'             => $this->bot_count,
-            'cidr_count'            => $this->cidr_count,
-            'elapsed_seconds'       => $this->elapsed_seconds,
-            'cache_written'         => $this->cache_written,
-            'feed_status'           => $this->feed_status,
-            'successful_feed_count' => $this->successful_feed_count(),
-            'failed_feed_count'     => $this->failed_feed_count(),
-            'started_at'            => $this->started_at,
-            'finished_at'           => $this->finished_at,
-        ];
-    }
+	/**
+	 * @return array<string, mixed>
+	 */
+	public function to_array(): array
+	{
+		return [
+			'success'               => $this->success,
+			'partial'               => $this->partial,
+			'bot_count'             => $this->bot_count,
+			'cidr_count'            => $this->cidr_count,
+			'elapsed_seconds'       => $this->elapsed_seconds,
+			'cache_written'         => $this->cache_written,
+			'feed_status'           => $this->feed_status,
+			'successful_feed_count' => $this->successful_feed_count(),
+			'failed_feed_count'     => $this->failed_feed_count(),
+			'started_at'            => $this->started_at,
+			'finished_at'           => $this->finished_at,
+		];
+	}
 }

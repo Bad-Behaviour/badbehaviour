@@ -23,7 +23,7 @@
  *   2 — Total failure (no feeds fetched, no cache)
  *
  * Recommended cron (refresh every 6 hours):
- *   0 */6 * * * php /path/to/badbehaviour/bin/update-ip-ranges.php >> /var/log/badbehaviour-feeds.log 2>&1
+ *   0 *\/6 * * * php /path/to/badbehaviour/bin/update-ip-ranges.php >> /var/log/badbehaviour-feeds.log 2>&1
  */
 
 declare(strict_types=1);
@@ -40,7 +40,8 @@ use BadBehaviour\Cache\FileCache;
 
 $opts = getopt('', ['dry-run', 'feeds::', 'ttl::', 'cache-dir::', 'help']);
 
-if (isset($opts['help'])) {
+if (isset($opts['help']))
+{
 	echo <<<HELP
 Bad Behaviour IP Range Feed Refresh
 
@@ -75,7 +76,8 @@ $cache_dir = isset($opts['cache-dir']) ? $opts['cache-dir'] : null;
 // ADAPTER & CACHE SETUP
 // ============================================================
 
-try {
+try
+{
 	$adapter = new GenericAdapter();
 
 	// Optionally swap in a different cache implementation:
@@ -88,7 +90,9 @@ try {
 		: $adapter;  // GenericAdapter implements CacheInterface
 
 	$registry = new FeedRegistry($cache);
-} catch (\Throwable $e) {
+}
+catch (\Throwable $e)
+{
 	fwrite(STDERR, "FATAL: Failed to initialize: {$e->getMessage()}\n");
 	exit(2);
 }
@@ -100,13 +104,16 @@ try {
 $all_status = $registry->get_feed_status();
 $selected = [];
 
-foreach ($all_status as $name => $info) {
-	if ($feed_filter === null || in_array($name, $feed_filter, true)) {
+foreach ($all_status as $name => $info)
+{
+	if ($feed_filter === null || in_array($name, $feed_filter, true))
+	{
 		$selected[$name] = $info;
 	}
 }
 
-if ($feed_filter !== null && empty($selected)) {
+if ($feed_filter !== null && empty($selected))
+{
 	fwrite(STDERR, "ERROR: No feeds matched filter: " . implode(',', $feed_filter) . "\n");
 	fwrite(STDERR, "Available: " . implode(', ', array_keys($all_status)) . "\n");
 	exit(2);
@@ -131,35 +138,43 @@ $feeds_prop = $reflection->getProperty('feeds');
 $feeds_prop->setAccessible(true);
 $all_feeds = $feeds_prop->getValue($registry);
 
-foreach ($selected as $name => $info) {
-	if (!isset($all_feeds[$name])) {
+foreach ($selected as $name => $info)
+{
+	if (!isset($all_feeds[$name]))
+	{
 		echo "  [skip] {$name}: not in registry\n";
 		continue;
 	}
 
-	if (microtime(true) - $start > $max_total) {
+	if (microtime(true) - $start > $max_total)
+	{
 		echo "  [skip] {$name}: global timeout reached\n";
 		$failures[] = $name;
 		continue;
 	}
 
-	try {
+	try
+	{
 		$feed = $all_feeds[$name];
 		$data = $feed->fetch();
 
-		if (empty($data)) {
+		if (empty($data))
+		{
 			echo "  [empty] {$name}: no data returned\n";
 			$failures[] = $name;
 			continue;
 		}
 
-		foreach ($data as $bot_id => $cidrs) {
+		foreach ($data as $bot_id => $cidrs)
+		{
 			$merged[$bot_id] = array_merge($merged[$bot_id] ?? [], $cidrs);
 		}
 
 		$total_cidrs = array_sum(array_map('count', $data));
 		echo "  [ok]	{$name}: {$total_cidrs} CIDRs\n";
-	} catch (\Throwable $e) {
+	}
+	catch (\Throwable $e)
+	{
 		echo "  [fail]  {$name}: " . $e->getMessage() . "\n";
 		$failures[] = $name;
 	}
@@ -168,7 +183,8 @@ foreach ($selected as $name => $info) {
 $elapsed = round(microtime(true) - $start, 2);
 $total_unique = array_sum(array_map('count', array_map('array_unique', $merged)));
 
-if (empty($merged)) {
+if (empty($merged))
+{
 	echo "\nFATAL: No feeds returned data. Falling back to stale cache.\n";
 	exit(2);
 }
@@ -177,7 +193,8 @@ if (empty($merged)) {
 // CACHE WRITE (unless dry-run)
 // ============================================================
 
-if ($dry_run) {
+if ($dry_run)
+{
 	echo "\n[DRY RUN] Would cache {$total_unique} unique CIDRs (TTL: " .
 		 ($ttl_override ?? 86400) . "s)\n";
 	echo "Success (dry run) in {$elapsed}s\n";
@@ -199,7 +216,8 @@ echo "\nCached {$total_unique} unique CIDRs (TTL: {$ttl}s) in {$elapsed}s\n";
 // SUMMARY
 // ============================================================
 
-if (!empty($failures)) {
+if (!empty($failures))
+{
 	echo "WARNING: " . count($failures) . " feed(s) failed: " . implode(', ', $failures) . "\n";
 	echo "Stale cache may be used by the application.\n";
 	exit(1);

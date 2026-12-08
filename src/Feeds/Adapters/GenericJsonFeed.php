@@ -1,40 +1,59 @@
 <?php
-// src/Feeds/Adapters/GenericJsonFeed.php
+
+declare(strict_types=1);
 
 namespace BadBehaviour\Feeds\Adapters;
 
 use BadBehaviour\Core\Interfaces\CacheInterface;
 
+/**
+ * Generic JSON IP range feed for any bot publishing the standard
+ * `{ "prefixes": [ { "ipv4Prefix": ..., "ipv6Prefix": ... } ] }` shape.
+ */
 class GenericJsonFeed extends AbstractJsonFeed
 {
-    public function __construct(
-        CacheInterface $cache,
-        string $bot_id,
-        string $url,
-        array $expected_keys = ['prefixes']
-    ) {
-        $this->url = $url;
-        $this->expected_keys = $expected_keys;
-        $this->bot_id = $bot_id;
-        parent::__construct($cache);
-    }
+	private string $bot_id;
 
-    private string $bot_id;
+	/**
+	 * @param list<string> $expected_keys Top-level JSON keys required for validity.
+	 */
+	public function __construct(
+		CacheInterface $cache,
+		string $bot_id,
+		string $url,
+		array $expected_keys = ['prefixes']
+	)
+	{
+		$this->url = $url;
+		$this->expected_keys = $expected_keys;
+		$this->bot_id = $bot_id;
+		parent::__construct($cache);
+	}
 
-    public function fetch(): array
-    {
-        $raw = parent::fetch();
-        if (!$raw) return [];
+	/**
+	 * @return array<string, list<string>>
+	 */
+	public function fetch(): array
+	{
+		$raw = parent::fetch();
+		if (!$raw)
+		{
+			return [];
+		}
 
-        $cidrs = [];
-        foreach ($raw['prefixes'] as $entry) {
-            if (!empty($entry['ipv4Prefix'])) $cidrs[] = $entry['ipv4Prefix'];
-            if (!empty($entry['ipv6Prefix'])) $cidrs[] = $entry['ipv6Prefix'];
-        }
+		return [$this->bot_id => $this->extract_cidrs($raw)];
+	}
 
-        return [$this->bot_id => array_unique($cidrs)];
-    }
+	public function get_source_name(): string
+	{
+		return "generic-{$this->bot_id}";
+	}
 
-    public function get_source_name(): string { return "generic-{$this->bot_id}"; }
-    public function get_bot_ids(): array { return [$this->bot_id]; }
+	/**
+	 * @return list<string>
+	 */
+	public function get_bot_ids(): array
+	{
+		return [$this->bot_id];
+	}
 }

@@ -1,5 +1,7 @@
 <?php
-declare(strict_types = 1);
+
+declare(strict_types=1);
+
 namespace BadBehaviour\Tests\Unit\Feeds;
 
 use BadBehaviour\Core\Interfaces\CacheInterface;
@@ -45,55 +47,9 @@ final class CloudIpRangeProviderTest extends TestCase
 	 *
 	 * Records everything so tests can inspect what was written.
 	 */
-	private function make_cache(): CacheInterface
+	private function make_cache(): RecordingCache
 	{
-		return new class() implements CacheInterface {
-
-			public array $store = [];
-
-			public int $set_calls = 0;
-
-			public int $get_calls = 0;
-
-			public function get(string $key): mixed
-			{
-				$this->get_calls ++;
-				return $this->store[$key] ?? null;
-			}
-
-			public function set(string $key, mixed $value, int $ttl): bool
-			{
-				$this->set_calls ++;
-				$this->store[$key] = $value;
-				return true;
-			}
-
-			public function delete(string $key): bool
-			{
-				unset($this->store[$key]);
-				return true;
-			}
-
-			public function increment_counter(string $key, int $window): int
-			{
-				return 0;
-			}
-
-			public function get_counter(string $key): int
-			{
-				return 0;
-			}
-
-			public function get_set(string $key): array
-			{
-				return [];
-			}
-
-			public function add_to_set(string $key, string $value, int $ttl): bool
-			{
-				return true;
-			}
-		};
+		return new RecordingCache();
 	}
 
 	// ============================================================
@@ -115,7 +71,8 @@ final class CloudIpRangeProviderTest extends TestCase
 	{
 		// Refusing HTTP for IP-range feeds prevents MITM tampering with
 		// the very data that authorizes CDN health probes.
-		foreach (CloudIpRangeProvider::FEED_URLS as $provider => $url) {
+		foreach (CloudIpRangeProvider::FEED_URLS as $provider => $url)
+		{
 			$this->assertStringStartsWith('https://', $url, "Feed URL for '{$provider}' must be HTTPS (got '{$url}')");
 		}
 	}
@@ -132,7 +89,8 @@ final class CloudIpRangeProviderTest extends TestCase
 			'gcp' => 'gstatic.com'
 		];
 
-		foreach ($official_domains as $provider => $expected_domain) {
+		foreach ($official_domains as $provider => $expected_domain)
+		{
 			$url = CloudIpRangeProvider::FEED_URLS[$provider];
 			$this->assertStringContainsString($expected_domain, $url, "Feed URL for '{$provider}' should be on '{$expected_domain}' (got '{$url}')");
 		}
@@ -225,7 +183,8 @@ final class CloudIpRangeProviderTest extends TestCase
 		// These tests assume network is unreachable so that fetch() fails
 		// and the cache-miss fallback returns []. When network IS reachable,
 		// fetch() succeeds and returns real provider data, breaking the test.
-		if (getenv('BB_TEST_OFFLINE') === '1') {
+		if (getenv('BB_TEST_OFFLINE') === '1')
+		{
 			return;
 		}
 		// Disable SSL verification in the probe context — we only care
@@ -242,7 +201,8 @@ final class CloudIpRangeProviderTest extends TestCase
 			]
 		]);
 		$reachable = @file_get_contents('https://api.fastly.com/public-ip-list', false, $ctx) !== false;
-		if ($reachable) {
+		if ($reachable)
+		{
 			$this->markTestSkipped('Requires unreachable network. Run with BB_TEST_OFFLINE=1 to enable.');
 		}
 	}
@@ -365,7 +325,7 @@ final class CloudIpRangeProviderTest extends TestCase
 	// ============================================================
 	// 8. Provider-specific contract: each provider has a URL
 	// ============================================================
-	#[DataProvider('everyProviderProvider')]
+	#[DataProvider('every_provider_provider')]
 	public function test_each_documented_provider_has_a_feed_url(string $provider): void
 	{
 		$this->assertArrayHasKey($provider, CloudIpRangeProvider::FEED_URLS, "Provider '{$provider}' is documented but missing from FEED_URLS");
@@ -375,7 +335,10 @@ final class CloudIpRangeProviderTest extends TestCase
 		$this->assertStringStartsWith('https://', $url);
 	}
 
-	public static function everyProviderProvider(): array
+	/**
+	 * @return array<string, list<string>>
+	 */
+	public static function every_provider_provider(): array
 	{
 		return [
 			'AWS' => [
@@ -403,13 +366,14 @@ final class CloudIpRangeProviderTest extends TestCase
 		// Every provider — known and unknown — must return an array,
 		// never null/false. BotDetector iterates ranges with foreach
 		// and would crash on non-array returns.
-		foreach (array_keys(CloudIpRangeProvider::FEED_URLS) as $provider_name) {
+		foreach (array_keys(CloudIpRangeProvider::FEED_URLS) as $provider_name)
+		{
 			$result = $provider->ranges($provider_name);
-			$this->assertIsArray($result, "ranges('{$provider_name}') must return an array (got " . get_debug_type($result) . ')');
+			$this->assertContainsOnlyString($result, "ranges('{$provider_name}') must return an array of strings (got " . get_debug_type($result) . ')');
 		}
 
 		// And for unknown providers
-		$this->assertIsArray($provider->ranges('nonexistent'));
+		$this->assertContainsOnlyString($provider->ranges('nonexistent'), 'Unknown providers must still return an array of strings');
 	}
 
 	public function test_ranges_never_throws_on_bad_cache_state(): void
@@ -424,7 +388,7 @@ final class CloudIpRangeProviderTest extends TestCase
 		// Whatever happens internally, the public API should not throw.
 		$result = $provider->ranges('aws');
 
-		$this->assertIsArray($result, 'Provider must return an array even when cache is corrupted');
+		$this->assertContainsOnlyString($result, 'Provider must return an array of strings even when cache is corrupted');
 	}
 
 	// ============================================================
@@ -448,5 +412,60 @@ final class CloudIpRangeProviderTest extends TestCase
 			'192.0.2.0/24'
 		], $provider->ranges('aws'));
 		$this->assertSame([], $provider->ranges('fastly'), 'Fastly cache miss must not surface AWS data');
+	}
+}
+
+/**
+ * Recording in-memory CacheInterface double.
+ *
+ * A named class (rather than an anonymous one) keeps the recording
+ * properties visible to static analysis.
+ */
+final class RecordingCache implements CacheInterface
+{
+	/** @var array<string, mixed> */
+	public array $store = [];
+
+	public int $set_calls = 0;
+
+	public int $get_calls = 0;
+
+	public function get(string $key): mixed
+	{
+		$this->get_calls ++;
+		return $this->store[$key] ?? null;
+	}
+
+	public function set(string $key, mixed $value, int $ttl): bool
+	{
+		$this->set_calls ++;
+		$this->store[$key] = $value;
+		return true;
+	}
+
+	public function delete(string $key): bool
+	{
+		unset($this->store[$key]);
+		return true;
+	}
+
+	public function increment_counter(string $key, int $window): int
+	{
+		return 0;
+	}
+
+	public function get_counter(string $key): int
+	{
+		return 0;
+	}
+
+	public function get_set(string $key): array
+	{
+		return [];
+	}
+
+	public function add_to_set(string $key, string $value, int $ttl): bool
+	{
+		return true;
 	}
 }

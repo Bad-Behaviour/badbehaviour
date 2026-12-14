@@ -6,6 +6,12 @@ you see exactly what runs on every request.
 
 ## Install
 
+MySQL/MariaDB, SQLite and PostgreSQL are handled directly by
+`WackoWikiAdapter`; no separate PostgreSQL adapter is needed. The **entire
+Bad Behaviour 3.0 codebase is experimental**, still in development and not
+production-ready. Its final release is likely at least 12 months away, and
+PostgreSQL support is part of that larger experimental 3.0 codebase.
+
 After `composer require bad-behaviour/badbehaviour`, edit `index.php`
 and add the following block immediately after `$db = new Settings();`:
 

@@ -25,6 +25,8 @@ final class WackoWikiTestDatabase implements WackoWikiDatabaseInterface
 
 	public string $abuse_email = 'admin@wiki.example';
 
+	public string $db_driver = 'sqlite';
+
 	public bool $is_sqlite = true;
 
 	/**
@@ -80,6 +82,14 @@ final class WackoWikiTestDatabase implements WackoWikiDatabaseInterface
 	}
 
 	/**
+	 * @return array<string, mixed>|null
+	 */
+	public function load_single(string $sql, bool $assoc = false): ?array
+	{
+		return null;
+	}
+
+	/**
 	 * @return list<array<string, mixed>>
 	 */
 	public function load_all(string $sql, bool $assoc = false): array
@@ -87,7 +97,7 @@ final class WackoWikiTestDatabase implements WackoWikiDatabaseInterface
 		return [];
 	}
 
-	public function affected_rows(): int
+	public function affected_rows(mixed $result = null): int
 	{
 		return 0;
 	}

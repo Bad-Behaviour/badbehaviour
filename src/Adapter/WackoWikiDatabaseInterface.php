@@ -35,6 +35,14 @@ interface WackoWikiDatabaseInterface
 	}
 
 	/**
+	 * Database driver used by the wiki (for example 'mysqli' or 'pgsql').
+	 */
+	public string $db_driver
+	{
+		get;
+	}
+
+	/**
 	 * Whether the wiki runs on SQLite instead of MySQL.
 	 */
 	public bool $is_sqlite
@@ -65,6 +73,13 @@ interface WackoWikiDatabaseInterface
 	public function q(...$args): string;
 
 	/**
+	 * Run a query and return its first row.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	public function load_single(string $sql, bool $assoc = false): ?array;
+
+	/**
 	 * Run a query and return all rows.
 	 *
 	 * @return list<array<string, mixed>>
@@ -72,7 +87,10 @@ interface WackoWikiDatabaseInterface
 	public function load_all(string $sql, bool $assoc = false): array;
 
 	/**
-	 * Number of rows affected by the last statement.
+	 * Number of rows affected by a statement.
+	 *
+	 * PDO PostgreSQL needs the statement result; connection-based drivers may
+	 * ignore it and continue to report their most recent statement.
 	 */
-	public function affected_rows(): int;
+	public function affected_rows(mixed $result = null): int;
 }
